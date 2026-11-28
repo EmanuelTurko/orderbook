@@ -7,10 +7,10 @@
 int main(int argc, char* argv[]) {
     OrderBook ob{};
 
-    const Order order1{10,5};
-    const Order order2{5,1};
-    ob.add(BUY,order1);
-    ob.add(SELL,order2);
+    Order order1{15,5};
+    Order order2{10,10};
+    ob.add(SELL,order1);
+    ob.add(BUY,order2);
 
     for (const auto&[trc, ord] : ob.get()) {
         std::cout << "Transaction id: " << trc.getId() << " Transaction stamp: " << trc.getTimestamp().time_since_epoch().

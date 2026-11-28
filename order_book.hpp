@@ -6,8 +6,10 @@
 #include <chrono>
 #include <random>
 #include <boost/functional/hash.hpp>
+#include <cassert>
+#include <iostream>
 
-enum Side:uint8_t { BUY, SELL,EMPTY };
+enum Side:uint8_t { BUY, SELL };
 using std::chrono::steady_clock;
 struct TransactionId {
 
@@ -63,16 +65,52 @@ class OrderBook {
 public:
     OrderBook() = default;
 
-    explicit OrderBook(const Side side,const Order &order) {
+    explicit OrderBook(const Side side,Order &order) {
         add(side,order);
     }
-    auto add(const Side side,const Order& order) -> void {
-        _orderBook.emplace(TransactionId(side),order);
+
+
+    auto add(const Side side,Order& order) -> void {
+        _currentOrder = &order;
+        if (!makeTransaction(side)) {
+            _orderBook.emplace(TransactionId(side),order);
+        }
+
     }
     auto get() const -> std::unordered_map<TransactionId, Order, TransactionIdHasher> {
         return _orderBook;
     }
 
 private:
+    auto makeTransaction(const Side side) -> bool {
+        return side == BUY? buyTransaction() : sellTransaction();
+    }
+    auto buyTransaction() -> bool {
+        std::pair<const TransactionId, Order> *ptr = nullptr;
+        for (auto& entry : _orderBook) {
+           if (const auto price = entry.second.getPrice(); price <= _currentOrder->getPrice()) {
+               if (!ptr) ptr = &entry; // first iteration ptr does not exist
+               else if (price == ptr->second.getPrice())
+                   ptr = entry.first.getTimestamp() < ptr->first.getTimestamp()? &entry : ptr;
+               else if (price < ptr->second.getPrice())
+                   ptr = &entry;
+           }
+        }
+        if (!ptr) return false;
+
+        auto quantity = std::min(ptr->second.getQuantity(),_currentOrder->getQuantity());
+        if (ptr->second.reduceQuantity(quantity) == 0) {
+            _orderBook.erase(ptr->first);
+        }
+        std::cout << ptr->second.getQuantity() << "\n";
+        if (_currentOrder->reduceQuantity(quantity) == 0)
+            _currentOrder = nullptr;
+        else return buyTransaction();
+        return true;
+    }
+    auto sellTransaction() -> bool {
+        return false;
+    }
     std::unordered_map<TransactionId, Order, TransactionIdHasher> _orderBook;
+    Order* _currentOrder{};
 };
