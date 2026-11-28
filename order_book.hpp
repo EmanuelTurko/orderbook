@@ -11,6 +11,7 @@
 
 enum Side:uint8_t { BUY, SELL };
 using std::chrono::steady_clock;
+using Price = int;
 struct TransactionId {
 
     explicit TransactionId(const Side side) {
@@ -60,7 +61,6 @@ struct TransactionIdHasher {
 };
 
 
-
 class OrderBook {
 public:
     OrderBook() = default;
@@ -69,47 +69,51 @@ public:
         add(side,order);
     }
 
-
     auto add(const Side side,Order& order) -> void {
         _currentOrder = &order;
-        if (!makeTransaction(side)) {
+        if (side == BUY) {
+            if (!makeTransaction<BUY>())
             _orderBook.emplace(TransactionId(side),order);
         }
-
+        else {
+            if (!makeTransaction<SELL>())
+                _orderBook.emplace(TransactionId(side),order);
+        }
     }
     auto get() const -> std::unordered_map<TransactionId, Order, TransactionIdHasher> {
         return _orderBook;
     }
 
 private:
-    auto makeTransaction(const Side side) -> bool {
-        return side == BUY? buyTransaction() : sellTransaction();
-    }
-    auto buyTransaction() -> bool {
+    template<Side T>
+    auto isBetter(Price p) -> bool;
+    template<Side T>
+    auto isBetter(Price p1,Price p2) -> bool;
+    template<Side T>
+    auto makeTransaction() -> bool {
         std::pair<const TransactionId, Order> *ptr = nullptr;
-        for (auto& entry : _orderBook) {
-           if (const auto price = entry.second.getPrice(); price <= _currentOrder->getPrice()) {
-               if (!ptr) ptr = &entry; // first iteration ptr does not exist
-               else if (price == ptr->second.getPrice())
-                   ptr = entry.first.getTimestamp() < ptr->first.getTimestamp()? &entry : ptr;
-               else if (price < ptr->second.getPrice())
-                   ptr = &entry;
-           }
+
+        for (auto &entry: _orderBook) {
+            if (entry.first.getSide() == T) continue;
+
+            if (const auto price =  entry.second.getPrice();isBetter<T>(price)) {
+                if (!ptr) ptr = &entry; // first iteration ptr does not exist
+                else if (price == ptr->second.getPrice())
+                    ptr = entry.first.getTimestamp() < ptr->first.getTimestamp() ? &entry : ptr;
+                else if (isBetter<T>(price,ptr->second.getPrice()))
+                    ptr = &entry;
+            }
         }
         if (!ptr) return false;
 
-        auto quantity = std::min(ptr->second.getQuantity(),_currentOrder->getQuantity());
+        const auto quantity = std::min(ptr->second.getQuantity(),_currentOrder->getQuantity());
         if (ptr->second.reduceQuantity(quantity) == 0) {
             _orderBook.erase(ptr->first);
         }
-        std::cout << ptr->second.getQuantity() << "\n";
         if (_currentOrder->reduceQuantity(quantity) == 0)
             _currentOrder = nullptr;
-        else return buyTransaction();
+        else return makeTransaction<T>();
         return true;
-    }
-    auto sellTransaction() -> bool {
-        return false;
     }
     std::unordered_map<TransactionId, Order, TransactionIdHasher> _orderBook;
     Order* _currentOrder{};
