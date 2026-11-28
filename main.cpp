@@ -1,29 +1,22 @@
 
-#include "order.hpp"
-
 #include <iostream>
-#include <vector>
+
+#include "order_book.hpp"
 
 
 int main(int argc, char* argv[]) {
-    std::vector<Order> orders;
+    OrderBook ob{};
 
-    while (orders.size() < 2) {
-        int side,quantity,price;
-        std::cout << "order " << orders.size() << "\nenter buy = 0, sell = 1: \n";
-        std::cin >> side;
-        std::cout << "enter quantity: \n";
-        std::cin >> quantity;
-        std::cout << "enter price: \n";
-        std::cin >> price;
-        orders.emplace_back(static_cast<Order::Side>(side),quantity,price);
-    }
-    for (const auto& order : orders) {
-        std::cout <<
-            "id: " << order.getId() <<
-                "\nside: " << order.sidePrinter() <<
-                "\nquantity: " << order.getQuantity() <<
-                    "\nprice: " << order.getPrice() << "\n";
+    const Order order1{10,5};
+    const Order order2{5,1};
+    ob.add(BUY,order1);
+    ob.add(SELL,order2);
+
+    for (const auto&[trc, ord] : ob.get()) {
+        std::cout << "Transaction id: " << trc.getId() << " Transaction stamp: " << trc.getTimestamp().time_since_epoch().
+                count() << " Transaction side: " << trc.getSideString() << "\n";
+        std::cout << "Order quantity: " << ord.getQuantity() << " Order price : " << ord.getPrice() << "\n";
+
     }
     return 0;
 }
