@@ -7,6 +7,7 @@
 #include <boost/functional/hash.hpp>
 #include <cassert>
 #include <iostream>
+#include <optional>
 
 using std::chrono::steady_clock;
 using Price = int;
@@ -30,51 +31,34 @@ struct IdHasher {
         return seed;
     }
 };
-struct TransactionId {
-
-    explicit TransactionId(const Side side) {
-        _id = makeUniqueId();
-    }
-    auto operator==(const TransactionId &other) const -> bool {
-        return _id == other._id && _side == other._side;
-    }
-
-private:
-    int _id{};
-};
-
 
 
 class OrderBook {
 public:
     OrderBook() = default;
-
-    explicit OrderBook(const Side side,Order &order) {
-        add(side,order);
+    explicit OrderBook(Order &order) {
+        add(order);
     }
 
-    auto add(const Side side,Order& order) -> void {
+    auto add(Order& order) -> std::optional<Id> {
+        std::optional<Id> id{};
         _currentOrder = &order;
-        if (side == BUY) {
+        if (order.getSide() == BUY) {
             if (!makeTransaction<BUY>())
-            _orderBook.emplace(TransactionId(side),order);
+            _orderBook.emplace(*id = makeUniqueId(),order);
         }
         else {
             if (!makeTransaction<SELL>())
-                _orderBook.emplace(TransactionId(side),order);
+                _orderBook.emplace(*id = makeUniqueId(),order);
         }
+        return id.has_value()? id : std::nullopt;
     }
-    auto remove(const int id) -> void {
-        erase_if(_orderBook,_orderBook.find(TransactionId().id));
+    auto remove(const Id id) -> void {
+        if (_orderBook.contains(id))
+            _orderBook.erase(id);
     }
     auto get() const -> std::unordered_map<Id, Order> {
         return _orderBook;
-    }
-    [[nodiscard]] auto getId() const -> int {
-        return _id;
-    }
-    auto operator==(const int& other) -> bool {
-        return _id == other._id
     }
 private:
     template<Side T>
@@ -83,15 +67,15 @@ private:
     auto isBetter(Price p1,Price p2) -> bool;
     template<Side T>
     auto makeTransaction() -> bool {
-        std::pair<const TransactionId, Order> *ptr = nullptr;
+        std::pair<const Id, Order> *ptr{};
 
         for (auto &entry: _orderBook) {
-            if (entry.first.getSide() == T) continue;
+            if (entry.second.getSide() == T) continue;
 
             if (const auto price =  entry.second.getPrice();isBetter<T>(price)) {
-                if (!ptr) ptr = &entry; // first iteration ptr does not exist
+                if (!ptr) ptr = &entry; // first iteration ptr points to nullptr
                 else if (price == ptr->second.getPrice())
-                    ptr = entry.first.getTimestamp() < ptr->first.getTimestamp() ? &entry : ptr;
+                    ptr = entry.second.getTimestamp() < ptr->second.getTimestamp() ? &entry : ptr;
                 else if (isBetter<T>(price,ptr->second.getPrice()))
                     ptr = &entry;
             }
