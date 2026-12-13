@@ -24,12 +24,13 @@ public:
     auto add(Order& order) -> std::optional<Id>;
     auto remove(Id id) -> bool;
     auto get() const -> std::unordered_map<Id,Order>;
+    auto getId() const -> std::atomic<int> {return _id.load();};
 private:
-    template<Side T>
+    template<OrderType T>
     auto isBetterEq(Price p1,Price p2) -> bool;
-    template<Side T>
+    template<OrderType T>
     auto isBetter(Price p1,Price p2) -> bool;
-    template<Side T>
+    template<OrderType T>
     auto tryMakeTransactionPartial(Order& order) -> bool;
     auto tryMakeTransactionFully(Order& order) -> bool;
     std::unordered_map<Id, Order> _orderBook{};

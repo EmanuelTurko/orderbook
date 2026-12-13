@@ -5,24 +5,24 @@
 #include <string>
 #include <chrono>
 
-enum Side:uint8_t { BUY, SELL };
+enum OrderType:uint8_t { BUY, SELL };
 using std::chrono::steady_clock;
 class Order {
 public:
     Order() = delete;
 
-    Order(const Side side, const int quantity, const int price) : _side(side),_quantity(quantity), _price(price) {
+    Order(const OrderType type, const int quantity, const int price) : _type(type),_quantity(quantity), _price(price) {
         _timestamp = steady_clock::now();
     }
 
     auto operator==(const Order& other) const -> bool {
         return  _quantity == other._quantity && _price == other._price;
     }
-    [[nodiscard]] auto getSide() const -> Side {
-        return _side;
+    [[nodiscard]] auto getType() const -> OrderType {
+        return _type;
     }
     [[nodiscard]] auto getSideString() const -> std::string {
-        return _side == BUY? "BUY" : _side == SELL? "SELL" : "";
+        return _type == BUY? "BUY" : _type == SELL? "SELL" : "";
     }
     [[nodiscard]] auto getQuantity() const -> int {
         return _quantity;
@@ -51,7 +51,7 @@ public:
 
 
 private:
-    Side _side{};
+    OrderType _type{};
     int _quantity{};
     int _price{};
     steady_clock::time_point _timestamp{};

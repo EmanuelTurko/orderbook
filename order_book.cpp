@@ -18,12 +18,12 @@ template<>
 auto OrderBook::isBetter<SELL>(Price p1,Price p2) -> bool {
     return p1 < p2;
 }
-template<Side T>
+template<OrderType T>
 auto OrderBook::tryMakeTransactionPartial(Order& order) -> bool {
     std::pair<const Id, Order> *ptr{};
 
     for (auto &entry: _orderBook) {
-        if (entry.second.getSide() == T) continue;
+        if (entry.second.getType() == T) continue;
 
         if (const auto price =  entry.second.getPrice();isBetterEq<T>(price,order.getPrice())) {
             if (!ptr) ptr = &entry; // first iteration ptr points to nullptr
@@ -45,7 +45,7 @@ auto OrderBook::tryMakeTransactionPartial(Order& order) -> bool {
     return true;
 }
 auto OrderBook::tryMakeTransactionFully(Order& order) -> bool {
-    return order.getSide() == BUY? tryMakeTransactionPartial<BUY>(order) : tryMakeTransactionPartial<SELL>(order);
+    return order.getType() == BUY? tryMakeTransactionPartial<BUY>(order) : tryMakeTransactionPartial<SELL>(order);
 }
 
 auto OrderBook::add(Order& order) -> std::optional<Id> {
