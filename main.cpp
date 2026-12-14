@@ -11,8 +11,9 @@
 
 int main(int argc, char *argv[]) {
 
-    struct addrinfo req{}, *res{};
-    int sock{};
+    struct addrinfo req{},clientAddr{}, *res{};
+    socklen_t addrSize = sizeof clientAddr;
+    int fd{};
 
     req.ai_family = AF_INET;
     req.ai_socktype = SOCK_STREAM;
@@ -22,15 +23,15 @@ int main(int argc, char *argv[]) {
         std::cout << "getaddrinfo: " << gai_strerror(info) << "\n";
         return EXIT_FAILURE;
     }
-    if (sock = socket(res->ai_family,res->ai_socktype,res->ai_protocol); sock <0) {
+    if (fd = socket(res->ai_family,res->ai_socktype,res->ai_protocol); fd <0) {
         perror("socket");
         return EXIT_FAILURE;
     }
-    if (bind(sock,res->ai_addr,res->ai_addrlen) < 0) {
+    if (bind(fd,res->ai_addr,res->ai_addrlen) < 0) {
         perror("bind");
         return EXIT_FAILURE;
     }
-    if (listen(sock,10) != 0) {
+    if (listen(fd,10) != 0) {
         perror("listen");
         return EXIT_FAILURE;
     }
@@ -38,13 +39,22 @@ int main(int argc, char *argv[]) {
     std::cout <<"running on port 1234..." << "\n";
 
     while (true) {
-        struct addrinfo client_addr{};
-        socklen_t size = sizeof client_addr;
-        auto clientfd = accept(sock,reinterpret_cast<sockaddr*>(&client_addr),&size);
-        if (clientfd != 0) {
-            std::cout << "hello from client\n";
+        auto cfd = accept(fd,reinterpret_cast<sockaddr*>(&clientAddr),&addrSize);
+        if (cfd < 0) {
+            perror("accept");
             continue;
         }
+        std::cout << "hello from client\n";
+        char buf[100];
+        ssize_t bytes;
+        if (bytes = (recv(cfd,buf,100-1,0)); bytes < 0) {
+            perror("recv");
+            return EXIT_FAILURE;
+        }
+        buf[bytes-1] = '\0';
+        printf("host: received '%s'\n",buf);
     }
+
+    return 0;
 
 }
