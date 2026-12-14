@@ -10,21 +10,41 @@
 #include <netinet/in.h>
 
 int main(int argc, char *argv[]) {
-    struct sockaddr_storage their_addr;
-    socklen_t addr_size;
-    struct addrinfo hints{};
-    struct addrinfo *res{};
-    int sockfd, new_fd;
 
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
+    struct addrinfo req{}, *res{};
+    int sock{};
 
-    getaddrinfo(nullptr,"3490", &hints,&res);
-    sockfd = socket(res->ai_family,res->ai_socktype,res->ai_protocol);
-    bind(sockfd,res->ai_addr,res->ai_addrlen);
-    listen(sockfd,1);
+    req.ai_family = AF_INET;
+    req.ai_socktype = SOCK_STREAM;
+    req.ai_flags = AI_PASSIVE;
 
-    std::cout <<"running on port 3490..." << "\n";
+    if (const auto info = getaddrinfo(nullptr,"1234", &req,&res); info != 0) {
+        std::cout << "getaddrinfo: " << gai_strerror(info) << "\n";
+        return EXIT_FAILURE;
+    }
+    if (sock = socket(res->ai_family,res->ai_socktype,res->ai_protocol); sock <0) {
+        perror("socket");
+        return EXIT_FAILURE;
+    }
+    if (bind(sock,res->ai_addr,res->ai_addrlen) < 0) {
+        perror("bind");
+        return EXIT_FAILURE;
+    }
+    if (listen(sock,10) != 0) {
+        perror("listen");
+        return EXIT_FAILURE;
+    }
+
+    std::cout <<"running on port 1234..." << "\n";
+
+    while (true) {
+        struct addrinfo client_addr{};
+        socklen_t size = sizeof client_addr;
+        auto clientfd = accept(sock,reinterpret_cast<sockaddr*>(&client_addr),&size);
+        if (clientfd != 0) {
+            std::cout << "hello from client\n";
+            continue;
+        }
+    }
 
 }
