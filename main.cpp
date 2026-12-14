@@ -10,6 +10,11 @@
 #include <netinet/in.h>
 
 int main(int argc, char *argv[]) {
+    Order order1{BUY,5,10};
+    Order order2{BUY,5,500};
+    OrderBook ob{};
+    ob.add(order1);
+    ob.add(order2);
 
     struct addrinfo req{},clientAddr{}, *res{};
     socklen_t addrSize = sizeof clientAddr;
@@ -44,7 +49,10 @@ int main(int argc, char *argv[]) {
             perror("accept");
             continue;
         }
-        std::cout << "hello from client\n";
+        for (const auto& [id,order] : ob.get()) {
+            auto str = order.print().rdbuf()->str();
+            send(cfd,str.c_str(),str.size(),0);
+        }
         while (true) {
             char buf[100];
             ssize_t bytes;

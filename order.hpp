@@ -21,7 +21,7 @@ public:
     [[nodiscard]] auto getType() const -> OrderType {
         return _type;
     }
-    [[nodiscard]] auto getSideString() const -> std::string {
+    [[nodiscard]] auto getTypeString() const -> std::string {
         return _type == BUY? "BUY" : _type == SELL? "SELL" : "";
     }
     [[nodiscard]] auto getQuantity() const -> int {
@@ -48,7 +48,12 @@ public:
         _quantity = 0;
         return left;
     }
-
+    auto print() const -> std::stringstream {
+        std::stringstream ss{};
+        ss << getTypeString() << " " << _price << " " << _quantity << "\n";
+        return ss;
+        //std::cout << "type: " << getTypeString() << "price: " << _price << "quantity: " << _quantity << "\n";
+    }
 
 private:
     OrderType _type{};
