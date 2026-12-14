@@ -45,14 +45,21 @@ int main(int argc, char *argv[]) {
             continue;
         }
         std::cout << "hello from client\n";
-        char buf[100];
-        ssize_t bytes;
-        if (bytes = (recv(cfd,buf,100-1,0)); bytes < 0) {
-            perror("recv");
-            return EXIT_FAILURE;
+        while (true) {
+            char buf[100];
+            ssize_t bytes;
+            if (bytes = (recv(cfd,buf,100-1,0)); bytes < 0) {
+                perror("recv");
+                return EXIT_FAILURE;
+            }
+            if (bytes == 0) {
+                close(cfd);
+                break;
+            }
+            buf[bytes-1] = '\0';
+            printf("host: received '%s'\n",buf);
         }
-        buf[bytes-1] = '\0';
-        printf("host: received '%s'\n",buf);
+
     }
 
     return 0;
