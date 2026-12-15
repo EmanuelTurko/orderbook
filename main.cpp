@@ -18,11 +18,12 @@ int main(int argc, char *argv[]) {
 
     struct addrinfo req{},clientAddr{}, *res{};
     socklen_t addrSize = sizeof clientAddr;
-    int fd{};
+    int fd{}, yes{1};
 
-    req.ai_family = AF_INET;
-    req.ai_socktype = SOCK_STREAM;
-    req.ai_flags = AI_PASSIVE;
+
+    req.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
+    req.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
+    req.ai_flags = AI_PASSIVE; // Fill in the IP for me
 
     if (const auto info = getaddrinfo(nullptr,"1234", &req,&res); info != 0) {
         std::cout << "getaddrinfo: " << gai_strerror(info) << "\n";
@@ -32,6 +33,7 @@ int main(int argc, char *argv[]) {
         perror("socket");
         return EXIT_FAILURE;
     }
+    setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
     if (bind(fd,res->ai_addr,res->ai_addrlen) < 0) {
         perror("bind");
         return EXIT_FAILURE;
@@ -50,7 +52,7 @@ int main(int argc, char *argv[]) {
             continue;
         }
         for (const auto& [id,order] : ob.get()) {
-            auto str = order.print().rdbuf()->str();
+            auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
             send(cfd,str.c_str(),str.size(),0);
         }
         while (true) {
@@ -65,7 +67,43 @@ int main(int argc, char *argv[]) {
                 break;
             }
             buf[bytes-1] = '\0';
-            printf("host: received '%s'\n",buf);
+            std::vector<std::string> v;
+            while (v.size() <2) {
+                std::string s{};
+                for (const auto c : buf) {
+                    if (c == '\0') {
+                        v.emplace_back(s);
+                        break;
+                    }
+                    if (!isspace(c)) {
+                        s += c;
+                    }
+                    else {
+                        v.emplace_back(s);
+                        s.clear();
+                    }
+                }
+            }
+            OrderType type;
+            int price;
+            int quantity;
+            if (v[0] == "buy") {
+                type = BUY;
+            }
+            else {
+                type = SELL;
+            }
+            price = std::stoi(v[1]);
+            quantity = std::stoi(v[2]);
+            Order order{type,price,quantity};
+            ob.add(order);
+            std::stringstream ss{};
+            ss << buf;
+            printf("host: received '%s'\n",ss.rdbuf()->str().c_str());
+            for (const auto& [id,ord] : ob.get()) {
+                auto str = "id: " + std::to_string(id) + " " + ord.print().rdbuf()->str();
+                send(cfd,str.c_str(),str.size(),0);
+            }
         }
 
     }
