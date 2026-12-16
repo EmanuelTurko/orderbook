@@ -9,6 +9,32 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 
+class FileDescriptor {
+public:
+    FileDescriptor() = delete;
+
+    explicit FileDescriptor(int fd) {_fd = fd;}
+    ~FileDescriptor() {if (_fd >= 0) close(_fd);}
+
+    FileDescriptor(FileDescriptor&) = delete;
+    auto operator=(FileDescriptor&) -> FileDescriptor& = delete;
+
+    FileDescriptor(FileDescriptor&& other)  noexcept {_fd = other._fd; other._fd = -1;}
+    auto operator=(FileDescriptor&& other) noexcept -> FileDescriptor& {
+        if (this == &other) return *this;
+        if (_fd != -1) close(_fd);
+        _fd = other._fd;
+        other._fd = -1;
+        return *this;
+    }
+
+    [[nodiscard]] auto get() const -> int {return _fd;}
+
+private:
+    int _fd = -1;
+};
+
+
 int main(int argc, char *argv[]) {
     Order order1{BUY,5,10};
     Order order2{BUY,5,500};
@@ -18,8 +44,7 @@ int main(int argc, char *argv[]) {
 
     struct addrinfo req{},clientAddr{}, *res{};
     socklen_t addrSize = sizeof clientAddr;
-    int fd{}, yes{1};
-
+    int yes{1};
 
     req.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
     req.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
@@ -29,16 +54,17 @@ int main(int argc, char *argv[]) {
         std::cout << "getaddrinfo: " << gai_strerror(info) << "\n";
         return EXIT_FAILURE;
     }
-    if (fd = socket(res->ai_family,res->ai_socktype,res->ai_protocol); fd <0) {
+    auto fd = FileDescriptor(socket(res->ai_family,res->ai_socktype,res->ai_protocol));
+    if (fd.get() <0) {
         perror("socket");
         return EXIT_FAILURE;
     }
-    setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
-    if (bind(fd,res->ai_addr,res->ai_addrlen) < 0) {
+    setsockopt(fd.get(),SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
+    if (bind(fd.get(),res->ai_addr,res->ai_addrlen) < 0) {
         perror("bind");
         return EXIT_FAILURE;
     }
-    if (listen(fd,10) != 0) {
+    if (listen(fd.get(),10) != 0) {
         perror("listen");
         return EXIT_FAILURE;
     }
@@ -46,7 +72,7 @@ int main(int argc, char *argv[]) {
     std::cout <<"running on port 1234..." << "\n";
 
     while (true) {
-        auto cfd = accept(fd,reinterpret_cast<sockaddr*>(&clientAddr),&addrSize);
+        auto cfd = accept(fd.get(),reinterpret_cast<sockaddr*>(&clientAddr),&addrSize);
         if (cfd < 0) {
             perror("accept");
             continue;
