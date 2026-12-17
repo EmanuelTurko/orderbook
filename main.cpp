@@ -10,6 +10,15 @@
 #include <netinet/in.h>
 #include <stdexcept>
 
+namespace {
+    auto parseInt(std::string_view sv) -> std::optional<int>{
+        int rv{};
+        auto end = sv.data()+sv.size();
+        auto [ptr,ec] = std::from_chars(sv.data(),end,rv);
+        if (ec != std::errc{} || ptr != end || rv <= 0) return std::nullopt;
+        return std::optional{rv};
+    }
+}
 class FileDescriptor {
 public:
     FileDescriptor() = delete;
@@ -68,7 +77,41 @@ public:
 private:
     FileDescriptor _sock{-1};
 };
+struct Command { OrderType type; int quantity; int price;};
 
+auto parseCommand(std::string_view line) -> std::optional<Command> {
+    if (line.empty()) return std::nullopt;
+    OrderType type;
+    int quantity{}, price{};
+    std::size_t start = 0;
+
+    auto pos = line.find_first_of(' ');
+    if (pos == std::string_view::npos)
+        return std::nullopt;
+    {
+        if (auto sv = line.substr(0, pos); sv == "buy")
+            type = BUY;
+        else if (sv == "sell")
+            type = SELL;
+        else return std::nullopt;
+    }
+
+    start = pos + 1;
+    pos = line.find_first_of(' ', start);
+    if (pos == std::string_view::npos) return std::nullopt;
+    {
+        auto opt = parseInt(line.substr(start, pos - start));
+        if (!opt) return std::nullopt;
+        quantity = *opt;
+    }
+    start = pos + 1;
+    {
+        auto opt = parseInt(line.substr(start));
+        if (!opt) return std::nullopt;
+        price = *opt;
+    }
+    return Command{.type = type, .quantity = quantity, .price = price};
+}
 int main(int argc, char *argv[]) {
     Order order1{BUY,5,10};
     Order order2{BUY,5,500};
