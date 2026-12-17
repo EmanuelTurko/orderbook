@@ -8,6 +8,7 @@
 #include <netdb.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <stdexcept>
 
 class FileDescriptor {
 public:
@@ -33,7 +34,33 @@ public:
 private:
     int _fd = -1;
 };
+class TcpListener {
+public:
+    TcpListener() = delete;
+    explicit TcpListener(const std::string& port) {
+        struct addrinfo req{}, *res{};
+        int yes{1};
+        req.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
+        req.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
+        req.ai_flags = AI_PASSIVE; // Fill in the IP for me
 
+        if (auto info = getaddrinfo(nullptr,port.c_str(),&req,&res); info != 0) {
+            throw std::runtime_error(std::string("getaddrinfo: ") + gai_strerror(info));
+        }
+        _sock = FileDescriptor(socket(res->ai_family,res->ai_socktype,res->ai_protocol));
+        if (_sock.get() <0)
+            throw std::runtime_error("socket");
+        setsockopt(_sock.get(),SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
+        if (bind(_sock.get(),res->ai_addr,res->ai_addrlen) < 0)
+            throw std::runtime_error("bind");
+        if (listen(_sock.get(),10) != 0)
+            throw std::runtime_error("listen");
+    }
+    auto accept() -> FileDescriptor;
+
+private:
+    FileDescriptor _sock{-1};
+};
 
 int main(int argc, char *argv[]) {
     Order order1{BUY,5,10};
