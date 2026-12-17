@@ -55,8 +55,15 @@ public:
             throw std::runtime_error("bind");
         if (listen(_sock.get(),10) != 0)
             throw std::runtime_error("listen");
+        freeaddrinfo(res);
     }
-    auto accept() -> FileDescriptor;
+    auto accept() -> FileDescriptor {
+        sockaddr_storage storage{};
+        socklen_t size = sizeof storage;
+        FileDescriptor fd(::accept(_sock.get(),reinterpret_cast<sockaddr*>(&storage),&size));
+
+        return fd;
+    }
 
 private:
     FileDescriptor _sock{-1};
@@ -69,35 +76,25 @@ int main(int argc, char *argv[]) {
     ob.add(order1);
     ob.add(order2);
 
-    struct addrinfo req{},clientAddr{}, *res{};
-    socklen_t addrSize = sizeof clientAddr;
-    int yes{1};
-
-    req.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
-    req.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
-    req.ai_flags = AI_PASSIVE; // Fill in the IP for me
-
-    if (const auto info = getaddrinfo(nullptr,"1234", &req,&res); info != 0) {
-        std::cout << "getaddrinfo: " << gai_strerror(info) << "\n";
+    try {
+        TcpListener listener{"1234"};
+        std::cout <<"running on port 1234...hehe" << "\n";
+        while (true) {
+            auto cfd = listener.accept();
+            if (cfd.get() < 0) {
+                perror("accept");
+                continue;
+            }
+            for (const auto& [id,order] : ob.get()) {
+                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
+                send(cfd.get(),str.c_str(),str.size(),0);
+            }
+        }
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
         return EXIT_FAILURE;
     }
-    auto fd = FileDescriptor(socket(res->ai_family,res->ai_socktype,res->ai_protocol));
-    if (fd.get() <0) {
-        perror("socket");
-        return EXIT_FAILURE;
-    }
-    setsockopt(fd.get(),SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
-    if (bind(fd.get(),res->ai_addr,res->ai_addrlen) < 0) {
-        perror("bind");
-        return EXIT_FAILURE;
-    }
-    if (listen(fd.get(),10) != 0) {
-        perror("listen");
-        return EXIT_FAILURE;
-    }
-
-    std::cout <<"running on port 1234..." << "\n";
-
+/*
     while (true) {
         auto cfd = accept(fd.get(),reinterpret_cast<sockaddr*>(&clientAddr),&addrSize);
         if (cfd < 0) {
@@ -160,7 +157,7 @@ int main(int argc, char *argv[]) {
         }
 
     }
-
+    */
     return 0;
 
 }
