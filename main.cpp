@@ -1,14 +1,14 @@
 #include <iostream>
 
-#include <stdio.h>
-#include <string.h>
-#include "order_book.hpp"
+#include <string>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
-#include <arpa/inet.h>
-#include <netinet/in.h>
 #include <stdexcept>
+
+#include "order_book.hpp"
+#include "file_descriptor.hpp"
+
 
 namespace {
     auto parseInt(std::string_view sv) -> std::optional<int>{
@@ -26,31 +26,13 @@ namespace {
     auto toOrder(const NewOrder& ord) -> Order {
         return Order{ord.type,ord.qty,ord.price};
     }
-}
-class FileDescriptor {
-public:
-    FileDescriptor() = delete;
+    auto send(FileDescriptor& fd, std::string_view msg) -> void{
+        if (msg.empty()) return;
 
-    explicit FileDescriptor(int fd) {_fd = fd;}
-    ~FileDescriptor() {if (_fd >= 0) close(_fd);}
-
-    FileDescriptor(FileDescriptor&) = delete;
-    auto operator=(FileDescriptor&) -> FileDescriptor& = delete;
-
-    FileDescriptor(FileDescriptor&& other)  noexcept {_fd = other._fd; other._fd = -1;}
-    auto operator=(FileDescriptor&& other) noexcept -> FileDescriptor& {
-        if (this == &other) return *this;
-        if (_fd != -1) close(_fd);
-        _fd = other._fd;
-        other._fd = -1;
-        return *this;
+        ::send(fd.get(),msg.data(),msg.size(),0);
     }
+}
 
-    [[nodiscard]] auto get() const -> int {return _fd;}
-
-private:
-    int _fd = -1;
-};
 class TcpListener {
 public:
     TcpListener() = delete;
@@ -138,27 +120,27 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             std::string str;
             if (id.has_value()) str = std::format("OK order id:{} ",*id);
             else str = "test";
-            send(client.get(),str.c_str(),str.size(),0);
+            send(client,str);
         }
         auto operator()(const View&) const -> void {
             for (const auto& [id,order] : book.get()) {
                 auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
-                send(client.get(),str.c_str(),str.size(),0);
+                send(client,str);
             }
         }
         auto operator()(const Check& cmd) const -> void {
             auto it = book.get().find(cmd.id);
             if (it != book.get().end()) {
                 std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
-                send(client.get(),str.c_str(),str.size(),0);
+                send(client,str);
             }
         }
         auto operator()(const Cancel& cmd) const -> void {
             auto rv = book.remove(cmd.id);
             std::string str1 = std::format("order {} removed successfuly\n",cmd.id);
             std::string str2 = "ERR\n";
-            if (rv) send(client.get(),str1.c_str(),str1.size(),0);
-            else send(client.get(),str2.c_str(),str2.size(),0);
+            if (rv) send(client,str1);
+            else send(client,str2);
         }
 
     };
