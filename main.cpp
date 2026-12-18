@@ -15,10 +15,10 @@ namespace {
         int rv{};
         auto end = sv.data()+sv.size();
         auto [ptr,ec] = std::from_chars(sv.data(),end,rv);
-        if (ec != std::errc{} || ptr != end || rv <= 0) return std::nullopt;
+        if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-    struct NewOrder{OrderType;Quantity qty;Price price;};
+    struct NewOrder{OrderType type;Quantity qty;Price price;};
     struct View{};
     struct Cancel {Id id;};
     struct Check {Id id;};
@@ -86,15 +86,41 @@ private:
 auto parseCommand(std::string_view line) -> std::optional<Command> {
     if (line.empty()) return std::nullopt;
 
+    std::string_view rest{};
     auto sv = line.substr(0,line.find(' '));
+    if (sv != line) rest = line.substr(sv.size()+1);
+
     if (sv == "view")
-        parseView();
-    else if (sv == "buy" || sv == "sell")
-        return sv == "buy"? parseBid(BUY,line.substr(sv.size()+1)) : parseBid(SELL,line.substr(sv.size()+1));
-    else if (sv == "check")
-        parseCheck(line.substr(sv.size()+1));
-    else if (sv == "cancel")
-        parseCancel(line.substr(sv.size()+1));
+        return View{};
+    if (sv == "check") {
+        if (auto id = parseInt(rest);
+            id.has_value()) return Check{*id};
+    }
+    if (sv == "cancel") {
+        if (auto id = parseInt(rest);
+            id.has_value()) return Cancel{*id};
+    }
+    if (sv == "buy" || sv == "sell") {
+        OrderType type = sv == "buy"? BUY : SELL;
+        Price price{};
+        Quantity qty{};
+        auto pos = rest.find(' ');
+        if (pos == std::string_view::npos) return std::nullopt;
+        {
+            auto opt = parseInt(rest.substr(0,pos));
+            if (!opt) return std::nullopt;
+            qty = *opt;
+        }
+        rest = rest.substr(pos+1);
+        {
+            auto opt = parseInt(rest);
+            if (!opt) return std::nullopt;
+            price = *opt;
+        }
+        return NewOrder{.type = type, .qty = qty, .price = price};
+    }
+    return std::nullopt;
+
 
 }
 auto parseBid(std::string_view line) -> std::optional<Command> {
