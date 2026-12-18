@@ -18,6 +18,11 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv <= 0) return std::nullopt;
         return std::optional{rv};
     }
+    struct NewOrder{OrderType;Quantity qty;Price price;};
+    struct View{};
+    struct Cancel {Id id;};
+    struct Check {Id id;};
+    using Command = std::variant<NewOrder,View,Cancel,Check>;
 }
 class FileDescriptor {
 public:
@@ -77,9 +82,22 @@ public:
 private:
     FileDescriptor _sock{-1};
 };
-struct Command { OrderType type; int quantity; int price;};
 
 auto parseCommand(std::string_view line) -> std::optional<Command> {
+    if (line.empty()) return std::nullopt;
+
+    auto sv = line.substr(0,line.find(' '));
+    if (sv == "view")
+        parseView();
+    else if (sv == "buy" || sv == "sell")
+        return sv == "buy"? parseBid(BUY,line.substr(sv.size()+1)) : parseBid(SELL,line.substr(sv.size()+1));
+    else if (sv == "check")
+        parseCheck(line.substr(sv.size()+1));
+    else if (sv == "cancel")
+        parseCancel(line.substr(sv.size()+1));
+
+}
+auto parseBid(std::string_view line) -> std::optional<Command> {
     if (line.empty()) return std::nullopt;
     OrderType type;
     int quantity{}, price{};
@@ -128,7 +146,7 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
         }
         if (bytes == 0) return;
         buf[bytes-1]  = '\0';
-        auto command = parseCommand(buf);
+        auto command = parseBid(buf);
         if (!command.has_value()) {
             auto str = "ERR invalid command\n";
             auto size = strlen(str);
