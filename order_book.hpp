@@ -11,8 +11,6 @@
 #include <iostream>
 #include <optional>
 
-using Quantity = int;
-using Price = int;
 using Id = int;
 
 class OrderBook {

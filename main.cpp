@@ -23,6 +23,9 @@ namespace {
     struct Cancel {Id id;};
     struct Check {Id id;};
     using Command = std::variant<NewOrder,View,Cancel,Check>;
+    auto toOrder(const NewOrder& ord) -> Order {
+        return Order{ord.type,ord.qty,ord.price};
+    }
 }
 class FileDescriptor {
 public:
@@ -123,38 +126,44 @@ auto parseCommand(std::string_view line) -> std::optional<Command> {
 
 
 }
-auto parseBid(std::string_view line) -> std::optional<Command> {
-    if (line.empty()) return std::nullopt;
-    OrderType type;
-    int quantity{}, price{};
-    std::size_t start = 0;
+void execute(Command& command,FileDescriptor& client,OrderBook& book) {
+    struct CommandVisitor {
+        FileDescriptor& client;
+        OrderBook& book;
 
-    auto pos = line.find_first_of(' ');
-    if (pos == std::string_view::npos)
-        return std::nullopt;
-    {
-        if (auto sv = line.substr(0, pos); sv == "buy")
-            type = BUY;
-        else if (sv == "sell")
-            type = SELL;
-        else return std::nullopt;
-    }
+        auto operator()(const NewOrder& cmd) const -> void {
+            auto o = toOrder(cmd);
+            auto id = book.add(o);
 
-    start = pos + 1;
-    pos = line.find_first_of(' ', start);
-    if (pos == std::string_view::npos) return std::nullopt;
-    {
-        auto opt = parseInt(line.substr(start, pos - start));
-        if (!opt) return std::nullopt;
-        quantity = *opt;
-    }
-    start = pos + 1;
-    {
-        auto opt = parseInt(line.substr(start));
-        if (!opt) return std::nullopt;
-        price = *opt;
-    }
-    return Command{.type = type, .quantity = quantity, .price = price};
+            std::string str;
+            if (id.has_value()) str = std::format("OK order id:{} ",*id);
+            else str = "test";
+            send(client.get(),str.c_str(),str.size(),0);
+        }
+        auto operator()(const View&) const -> void {
+            for (const auto& [id,order] : book.get()) {
+                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
+                send(client.get(),str.c_str(),str.size(),0);
+            }
+        }
+        auto operator()(const Check& cmd) const -> void {
+            auto it = book.get().find(cmd.id);
+            if (it != book.get().end()) {
+                std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
+                send(client.get(),str.c_str(),str.size(),0);
+            }
+        }
+        auto operator()(const Cancel& cmd) const -> void {
+            auto rv = book.remove(cmd.id);
+            std::string str1 = std::format("order {} removed successfuly\n",cmd.id);
+            std::string str2 = "ERR\n";
+            if (rv) send(client.get(),str1.c_str(),str1.size(),0);
+            else send(client.get(),str2.c_str(),str2.size(),0);
+        }
+
+    };
+
+    std::visit(CommandVisitor{client,book},command);
 }
 void handleClient(FileDescriptor& client, OrderBook& book) {
     {
@@ -163,6 +172,8 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
             send(client.get(),str.c_str(),str.size(),0);
         }
     }
+
+
     char buf[64];
     ssize_t bytes;
     while (true) {
@@ -172,20 +183,14 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
         }
         if (bytes == 0) return;
         buf[bytes-1]  = '\0';
-        auto command = parseBid(buf);
+        auto command = parseCommand(buf);
         if (!command.has_value()) {
             auto str = "ERR invalid command\n";
             auto size = strlen(str);
             send(client.get(),str,size,0);
             continue;
         }
-        auto order = Order(command.value().type,command.value().quantity,command.value().price);
-        auto id = book.add(order);
-        if (!id.has_value())
-            throw std::runtime_error("add");
-
-        auto str = std::format("OK orderId: {}\n",*id);
-        send(client.get(),str.c_str(),str.size(),0);
+        execute(*command,client,book);
     }
 }
 int main(int argc, char *argv[]) {

@@ -5,13 +5,15 @@
 #include <string>
 #include <chrono>
 
+using Quantity = int;
+using Price = int;
 enum OrderType:uint8_t { BUY, SELL };
 using std::chrono::steady_clock;
 class Order {
 public:
     Order() = delete;
 
-    Order(const OrderType type, const int quantity, const int price) : _type(type),_quantity(quantity), _price(price) {
+    Order(const OrderType type, const Quantity quantity, const Price price) : _type(type),_quantity(quantity), _price(price) {
         _timestamp = steady_clock::now();
     }
 
