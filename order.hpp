@@ -13,14 +13,18 @@ class Order {
 public:
     Order() = delete;
 
-    Order(const OrderType type, const Quantity quantity, const Price price) : _type(type),_quantity(quantity), _price(price) {
-        ++_id;
+    Order(const OrderType type, const Quantity quantity, const Price price)
+        :_type(type)
+        ,_quantity(quantity)
+        ,_price(price) {
+        _id = -1;
         _timestamp = steady_clock::now();
     }
 
     auto operator==(const Order& other) const -> bool {
         return  _quantity == other._quantity && _price == other._price;
     }
+    auto setId(Id id) -> void { _id = id;}
     [[nodiscard]] auto getType() const -> OrderType {
         return _type;
     }
@@ -28,7 +32,7 @@ public:
         return _type == BUY? "BUY" : _type == SELL? "SELL" : "";
     }
     [[nodiscard]] auto getId() const -> Id {
-        return _id.load();
+        return _id;
     }
     [[nodiscard]] auto getQuantity() const -> Quantity {
         return _quantity;
@@ -58,16 +62,16 @@ public:
     }
     auto print() const -> std::stringstream {
         std::stringstream ss{};
-        ss << getTypeString() << " " << _price << " " << _quantity << "\n";
+        ss << getTypeString() << " " << _quantity << " " << _price << "\n";
         return ss;
         //std::cout << "type: " << getTypeString() << "price: " << _price << "quantity: " << _quantity << "\n";
     }
 
 private:
-    std::atomic<int> _id{};
+    Id _id{};
     OrderType _type{};
-    int _quantity{};
-    int _price{};
+    Quantity _quantity{};
+    Price _price{};
     steady_clock::time_point _timestamp{};
 
 

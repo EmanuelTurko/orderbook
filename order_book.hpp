@@ -15,15 +15,16 @@ using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
     OrderBook() = default;
-    explicit OrderBook(Order &order) {
-        add(order);
+    explicit OrderBook(Order &incoming) {
+        add(incoming);
     }
 
-    auto add(Order& incoming) -> std::optional<Id>;
+    auto add(Order& incoming) -> Id;
     auto remove(Id id) -> bool;
-    auto get() const -> const std::unordered_map<Id,Order>&;
-    auto getId() const -> std::atomic<int> {return _id.load();};
+    auto get() const -> const std::unordered_map< Id,Order>&;
+    auto trades() const -> const std::vector<Trade>&;
 private:
+    auto match(Order &incoming) -> void;
     template<OrderType T>
     auto isBetterPrice(Price resting,Price incoming) -> bool;
     template<OrderType T>
@@ -32,15 +33,13 @@ private:
     auto findBestMatch(const Order& incoming) -> Iterator;
     template<OrderType T>
     auto executeTrade(Order &incoming, Iterator it) -> Quantity;
-    auto match(Order &incoming) -> void;
     template<OrderType T>
     auto match(Order &incoming) -> void;
-
-    auto trades() const -> const std::vector<Trade>&;
+    template<OrderType T>
+    auto recordTrade(const Order&,const Order&,Quantity qty,Price price) -> void;
 
     std::unordered_map<Id, Order> _orderBook{};
-    std::atomic<int> _id{};
-
     std::vector<Trade> _trades;
+    std::atomic<int> _id;
 
 };

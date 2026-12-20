@@ -2,7 +2,7 @@
 #include <chrono>
 #include <atomic>
 
-using Id = std::atomic<int>;
+using Id = int;
 using Price = int;
 using Quantity = int;
 using steady_clock = std::chrono::steady_clock;

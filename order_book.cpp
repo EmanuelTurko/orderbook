@@ -18,6 +18,28 @@ template<>
 auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
     return incoming < resting;
 }
+
+template<>
+auto OrderBook::recordTrade<BUY>(const Order &buyer,const Order &seller,Quantity qty,Price price) -> void {
+    _trades.emplace_back(Trade{
+        .time = steady_clock::now(),
+        .buyId = buyer.getId(),
+        .sellId = seller.getId(),
+        .qty = qty,
+        .price = price
+    });
+}
+template<>
+auto OrderBook::recordTrade<SELL>(const Order &seller,const Order &buyer,Quantity qty,Price price) -> void {
+    _trades.emplace_back(Trade{
+        .time = steady_clock::now(),
+        .buyId = buyer.getId(),
+        .sellId = seller.getId(),
+        .qty = qty,
+        .price = price
+    });
+}
+
 template<OrderType T>
 auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
 
@@ -38,20 +60,19 @@ auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
 template<OrderType T>
 auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> Quantity {
     assert(it != _orderBook.end());
-
     auto quantity = std::min(incoming.getQuantity(),it->second.getQuantity());
 
-    _trades.emplace_back(Trade{.time = steady_clock::now(), .buyId = , .sellId = , .qty = quantity, .price = })
+    recordTrade<T>(incoming,it->second,quantity,it->second.getPrice());
     if (it->second.reduceQuantity(quantity) == 0)
         _orderBook.erase(it);
-
     incoming.reduceQuantity(quantity);
+
     return quantity;
 }
 
 template<OrderType T>
 auto OrderBook::match(Order& incoming) -> void {
-
+    assert(incoming.getType() == T);
     while (incoming.getQuantity() > 0) {
         auto it = findBestMatch<T>(incoming);
         if (it == _orderBook.end()) break;
@@ -67,17 +88,15 @@ auto OrderBook::trades() const -> const std::vector<Trade>& {
     return _trades;
 }
 
-auto OrderBook::add(Order& incoming) -> std::optional<Id> {
-    std::optional<Id> id{};
+auto OrderBook::add(Order &incoming) -> Id {
 
+    auto id = _id.fetch_add(1);
+    incoming.setId(id);
     match(incoming);
     if (incoming.getQuantity() != 0) {
-        id = _id.fetch_add(1);
-        _orderBook.emplace(*id,incoming);
-        return id;
+        _orderBook.emplace(id,incoming);
     }
-    return -1; // temporary dummy number
-
+    return id;
 }
 auto OrderBook::remove(const Id id) -> bool {
     if (_orderBook.contains(id))

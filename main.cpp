@@ -20,9 +20,10 @@ namespace {
     }
     struct NewOrder{OrderType type;Quantity qty;Price price;};
     struct View{};
+    struct Trades{};
     struct Cancel {Id id;};
     struct Check {Id id;};
-    using Command = std::variant<NewOrder,View,Cancel,Check>;
+    using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
     auto toOrder(const NewOrder& ord) -> Order {
         return Order{ord.type,ord.qty,ord.price};
     }
@@ -77,6 +78,8 @@ auto parseCommand(std::string_view line) -> std::optional<Command> {
 
     if (sv == "view")
         return View{};
+    if (sv == "trades")
+        return Trades{};
     if (sv == "check") {
         if (auto id = parseInt(rest);
             id.has_value()) return Check{*id};
@@ -118,14 +121,24 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             auto id = book.add(o);
 
             std::string str;
-            if (id.has_value()) str = std::format("OK order id:{} ",*id);
+            if (id) str = std::format("OK order id:{} ",id);
             else str = "test";
             send(client,str);
         }
         auto operator()(const View&) const -> void {
             for (const auto& [id,order] : book.get()) {
-                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
+                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str() + " " + std::to_string(book.trades().size());
+
                 send(client,str);
+            }
+        }
+        auto operator()(const Trades&) const ->void {
+            for (const auto&[time, buyId, sellId, qty, price] : book.trades()) {
+                std::cout << time.time_since_epoch() << " " <<
+                "buyId: " << buyId << " " <<
+                "sellId: "<< sellId << " " <<
+                "quantity: "<< qty << " " <<
+                "price: " << price << " \n";
             }
         }
         auto operator()(const Check& cmd) const -> void {
@@ -175,10 +188,8 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
     }
 }
 int main(int argc, char *argv[]) {
-    Order order1{BUY,5,10};
     Order order2{BUY,5,500};
     OrderBook ob{};
-    ob.add(order1);
     ob.add(order2);
 
     try {
