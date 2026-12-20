@@ -13,12 +13,12 @@ public:
             throw std::runtime_error(std::string("getaddrinfo: ") + gai_strerror(info));
         }
     }
-    ~AddrInfo();
+    ~AddrInfo() { freeaddrinfo(_res);};
+    auto operator->() const -> const addrinfo* { return _res;}
+
     AddrInfo(const AddrInfo&) = delete;
     auto operator=(const AddrInfo&) -> AddrInfo& = delete;
-    auto operator->() const -> const addrinfo*;
 
 private:
     addrinfo* _res{};
-    int yes{1};
 };
