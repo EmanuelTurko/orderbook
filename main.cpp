@@ -6,6 +6,7 @@
 #include <netdb.h>
 #include <stdexcept>
 
+#include "addr_info.hpp"
 #include "order_book.hpp"
 #include "file_descriptor.hpp"
 
@@ -38,24 +39,24 @@ class TcpListener {
 public:
     TcpListener() = delete;
     explicit TcpListener(const std::string& port) {
-        struct addrinfo req{}, *res{};
-        int yes{1};
-        req.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
-        req.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
-        req.ai_flags = AI_PASSIVE; // Fill in the IP for me
 
-        if (auto info = getaddrinfo(nullptr,port.c_str(),&req,&res); info != 0) {
-            throw std::runtime_error(std::string("getaddrinfo: ") + gai_strerror(info));
-        }
-        _sock = FileDescriptor(socket(res->ai_family,res->ai_socktype,res->ai_protocol));
+        struct addrinfo hints{};
+        hints.ai_family = AF_INET; // Set IPv4 || AF_INET6 is IPv6
+        hints.ai_socktype = SOCK_STREAM; // TCP || SOCK_DGRAM is UDP
+        hints.ai_flags = AI_PASSIVE; // Fill in the IP for me
+
+        AddrInfo info{port,hints};
+        int yes{1};
+
+        _sock = FileDescriptor(socket(info->ai_family,info->ai_socktype,info->ai_protocol));
         if (_sock.get() <0)
-            throw std::runtime_error("socket");
-        setsockopt(_sock.get(),SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
-        if (bind(_sock.get(),res->ai_addr,res->ai_addrlen) < 0)
-            throw std::runtime_error("bind");
+            throw std::runtime_error("socket" + std::string(strerror(errno)));
+        if (setsockopt(_sock.get(),SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes) < 0)
+            throw std::runtime_error("setsocketopt" + std::string(strerror(errno)));
+        if (bind(_sock.get(),info->ai_addr,info->ai_addrlen) < 0)
+            throw std::runtime_error("bind" + std::string(strerror(errno)));
         if (listen(_sock.get(),10) != 0)
-            throw std::runtime_error("listen");
-        freeaddrinfo(res);
+            throw std::runtime_error("listen" + std::string(strerror(errno)));
     }
     auto accept() -> FileDescriptor {
         sockaddr_storage storage{};
@@ -170,7 +171,7 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
     ssize_t bytes;
     while (true) {
         if (bytes = recv(client.get(),buf,64-1,0); bytes < 0) {
-            throw std::runtime_error("recv");
+            perror("recv");
             return;
         }
         if (bytes == 0) return;
