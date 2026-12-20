@@ -3,17 +3,18 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
-#include <chrono>
+#include <atomic>
 
-using Quantity = int;
-using Price = int;
+
+#include "common.hpp"
+
 enum OrderType:uint8_t { BUY, SELL };
-using std::chrono::steady_clock;
 class Order {
 public:
     Order() = delete;
 
     Order(const OrderType type, const Quantity quantity, const Price price) : _type(type),_quantity(quantity), _price(price) {
+        ++_id;
         _timestamp = steady_clock::now();
     }
 
@@ -26,10 +27,13 @@ public:
     [[nodiscard]] auto getTypeString() const -> std::string {
         return _type == BUY? "BUY" : _type == SELL? "SELL" : "";
     }
-    [[nodiscard]] auto getQuantity() const -> int {
+    [[nodiscard]] auto getId() const -> Id {
+        return _id.load();
+    }
+    [[nodiscard]] auto getQuantity() const -> Quantity {
         return _quantity;
     }
-    [[nodiscard]] auto getPrice() const -> int {
+    [[nodiscard]] auto getPrice() const -> Price {
         return _price;
     }
     [[nodiscard]] auto getTimestamp() const -> steady_clock::time_point {
@@ -60,6 +64,7 @@ public:
     }
 
 private:
+    std::atomic<int> _id{};
     OrderType _type{};
     int _quantity{};
     int _price{};

@@ -8,6 +8,7 @@ add_executable(ob
         main.cpp
         order.cpp
         order_book.cpp
+        common.hpp
 )
 target_link_libraries(ob PUBLIC Boost::headers)
 target_compile_options(

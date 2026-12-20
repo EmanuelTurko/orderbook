@@ -35,10 +35,13 @@ auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
     }
     return best;
 }
+template<OrderType T>
 auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> Quantity {
     assert(it != _orderBook.end());
 
     auto quantity = std::min(incoming.getQuantity(),it->second.getQuantity());
+
+    _trades.emplace_back(Trade{.time = steady_clock::now(), .buyId = , .sellId = , .qty = quantity, .price = })
     if (it->second.reduceQuantity(quantity) == 0)
         _orderBook.erase(it);
 
@@ -53,12 +56,17 @@ auto OrderBook::match(Order& incoming) -> void {
         auto it = findBestMatch<T>(incoming);
         if (it == _orderBook.end()) break;
 
-        executeTrade(incoming,it);
+        executeTrade<T>(incoming,it);
     }
 }
 auto OrderBook::match(Order& incoming) -> void {
     incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
 }
+
+auto OrderBook::trades() const -> const std::vector<Trade>& {
+    return _trades;
+}
+
 auto OrderBook::add(Order& incoming) -> std::optional<Id> {
     std::optional<Id> id{};
 
