@@ -39,7 +39,7 @@ private:
     auto recordTrade(const Order&,const Order&,Quantity qty,Price price) -> void;
 
     std::unordered_map<Id, Order> _orderBook{};
-    std::vector<Trade> _trades;
-    std::atomic<int> _id;
+    std::vector<Trade> _trades{};
+    std::atomic<int> _id{};
 
 };

@@ -121,24 +121,21 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             auto id = book.add(o);
 
             std::string str;
-            if (id) str = std::format("OK order id:{} ",id);
-            else str = "test";
+            str = std::format("OK order id:{} ",id);
             send(client,str);
         }
         auto operator()(const View&) const -> void {
             for (const auto& [id,order] : book.get()) {
-                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str() + " " + std::to_string(book.trades().size());
+                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str() +"\n";
 
                 send(client,str);
             }
         }
         auto operator()(const Trades&) const ->void {
             for (const auto&[time, buyId, sellId, qty, price] : book.trades()) {
-                std::cout << time.time_since_epoch() << " " <<
-                "buyId: " << buyId << " " <<
-                "sellId: "<< sellId << " " <<
-                "quantity: "<< qty << " " <<
-                "price: " << price << " \n";
+                auto str = std::format("{} buyid: {} sellid: {} quantity: {} price: {}",
+                    time.time_since_epoch().count(),buyId,sellId,qty,price);
+                send(client,str);
             }
         }
         auto operator()(const Check& cmd) const -> void {
@@ -146,6 +143,7 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
                 std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
                 send(client,str);
             }
+            else send(client,"not found");
         }
         auto operator()(const Cancel& cmd) const -> void {
             auto rv = book.remove(cmd.id);

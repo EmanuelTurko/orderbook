@@ -4,19 +4,19 @@
 
 template<>
 auto OrderBook::isBetterPrice<BUY>(Price resting,Price incoming) -> bool {
-    return resting <= incoming;
-}
-template<>
-auto OrderBook::isBetterPrice<SELL>(Price resting,Price incoming) -> bool {
-    return incoming <= resting;
-}
-template<>
-auto OrderBook::canTrade<BUY>(Price resting,Price incoming) -> bool {
     return resting < incoming;
 }
 template<>
-auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
+auto OrderBook::isBetterPrice<SELL>(Price resting,Price incoming) -> bool {
     return incoming < resting;
+}
+template<>
+auto OrderBook::canTrade<BUY>(Price resting,Price incoming) -> bool {
+    return resting <= incoming;
+}
+template<>
+auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
+    return incoming <= resting;
 }
 
 template<>
