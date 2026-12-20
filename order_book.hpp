@@ -12,7 +12,7 @@
 #include <optional>
 
 using Id = int;
-
+using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
     OrderBook() = default;
@@ -20,18 +20,22 @@ public:
         add(order);
     }
 
-    auto add(Order& order) -> std::optional<Id>;
+    auto add(Order& incoming) -> std::optional<Id>;
     auto remove(Id id) -> bool;
-    auto get() const -> std::unordered_map<Id,Order>;
+    auto get() const -> const std::unordered_map<Id,Order>&;
     auto getId() const -> std::atomic<int> {return _id.load();};
 private:
     template<OrderType T>
-    auto isBetterEq(Price p1,Price p2) -> bool;
+    auto isBetterPrice(Price resting,Price incoming) -> bool;
     template<OrderType T>
-    auto isBetter(Price p1,Price p2) -> bool;
+    auto canTrade(Price resting,Price incoming) -> bool;
     template<OrderType T>
-    auto tryMakeTransactionPartial(Order& order) -> bool;
-    auto tryMakeTransactionFully(Order& order) -> bool;
+    auto findBestMatch(const Order& incoming) -> Iterator;
+    auto executeTrade(Order &incoming, Iterator it) -> Quantity;
+    auto match(Order &incoming) -> void;
+    template<OrderType T>
+    auto match(Order &incoming) -> void;
+
     std::unordered_map<Id, Order> _orderBook{};
     std::atomic<int> _id{};
 };

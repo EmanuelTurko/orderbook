@@ -36,18 +36,20 @@ public:
         return _timestamp;
     }
 
-    auto reduceQuantity(const int amount) -> int {
+    auto reduceQuantity(const int amount) -> Quantity {
+        Quantity left{};
+
         if (amount < _quantity) {
-            const auto left= _quantity - amount;
+            left = _quantity - amount;
             _quantity = left;
-            return left;
         }
         else if (amount == _quantity) {
-            _quantity = 0;
-            return 0;
+            _quantity = left = 0;
         }
-        const auto left = amount - _quantity;
-        _quantity = 0;
+        else {
+            left = amount - _quantity;
+            _quantity = 0;
+        }
         return left;
     }
     auto print() const -> std::stringstream {

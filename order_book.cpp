@@ -3,64 +3,79 @@
 #include <functional>
 
 template<>
-auto OrderBook::isBetterEq<BUY>(Price p1,Price p2) -> bool {
-    return p1 <= p2;
+auto OrderBook::isBetterPrice<BUY>(Price resting,Price incoming) -> bool {
+    return resting <= incoming;
 }
 template<>
-auto OrderBook::isBetterEq<SELL>(Price p1,Price p2) -> bool {
-    return p1 <= p2;
+auto OrderBook::isBetterPrice<SELL>(Price resting,Price incoming) -> bool {
+    return incoming <= resting;
 }
 template<>
-auto OrderBook::isBetter<BUY>(Price p1,Price p2) -> bool {
-    return p1 < p2;
+auto OrderBook::canTrade<BUY>(Price resting,Price incoming) -> bool {
+    return resting < incoming;
 }
 template<>
-auto OrderBook::isBetter<SELL>(Price p1,Price p2) -> bool {
-    return p1 < p2;
+auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
+    return incoming < resting;
 }
 template<OrderType T>
-auto OrderBook::tryMakeTransactionPartial(Order& order) -> bool {
-    std::pair<const Id, Order> *ptr{};
+auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
 
-    for (auto &entry: _orderBook) {
-        if (entry.second.getType() == T) continue;
+    auto best = _orderBook.end();
 
-        if (const auto price =  entry.second.getPrice();isBetterEq<T>(price,order.getPrice())) {
-            if (!ptr) ptr = &entry; // first iteration ptr points to nullptr
-            else if (price == ptr->second.getPrice())
-                ptr = entry.second.getTimestamp() < ptr->second.getTimestamp() ? &entry : ptr;
-            else if (isBetter<T>(price,ptr->second.getPrice()))
-                ptr = &entry;
+    for (auto it = _orderBook.begin(); it != _orderBook.end(); ++it) {
+        auto& [id,order] = *it;
+        if (order.getType() == T) continue;
+
+        if (Price price = order.getPrice(); canTrade<T>(price, incoming.getPrice())) {
+            if (best == _orderBook.end() || isBetterPrice<T>(price,best->second.getPrice())) best = it;
+            else if (price == best->second.getPrice())
+                best = order.getTimestamp() < best->second.getTimestamp()? it : best;
         }
     }
-    if (!ptr) return false;
-
-    const auto quantity = std::min(ptr->second.getQuantity(),order.getQuantity());
-    if (ptr->second.reduceQuantity(quantity) == 0)
-        _orderBook.erase(ptr->first);
-
-    if (order.reduceQuantity(quantity) != 0)
-        return  tryMakeTransactionPartial<T>(order);
-
-    return true;
+    return best;
 }
-auto OrderBook::tryMakeTransactionFully(Order& order) -> bool {
-    return order.getType() == BUY? tryMakeTransactionPartial<BUY>(order) : tryMakeTransactionPartial<SELL>(order);
+auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> Quantity {
+    assert(it != _orderBook.end());
+
+    auto quantity = std::min(incoming.getQuantity(),it->second.getQuantity());
+    if (it->second.reduceQuantity(quantity) == 0)
+        _orderBook.erase(it);
+
+    incoming.reduceQuantity(quantity);
+    return quantity;
 }
 
-auto OrderBook::add(Order& order) -> std::optional<Id> {
-    std::optional<Id> id{};
-    if (!tryMakeTransactionFully(order)) {
-        id = _id.fetch_add(1);
-        _orderBook.emplace(*id,order);
+template<OrderType T>
+auto OrderBook::match(Order& incoming) -> void {
+
+    while (incoming.getQuantity() > 0) {
+        auto it = findBestMatch<T>(incoming);
+        if (it == _orderBook.end()) break;
+
+        executeTrade(incoming,it);
     }
-    return id;
+}
+auto OrderBook::match(Order& incoming) -> void {
+    incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
+}
+auto OrderBook::add(Order& incoming) -> std::optional<Id> {
+    std::optional<Id> id{};
+
+    match(incoming);
+    if (incoming.getQuantity() != 0) {
+        id = _id.fetch_add(1);
+        _orderBook.emplace(*id,incoming);
+        return id;
+    }
+    return -1; // temporary dummy number
+
 }
 auto OrderBook::remove(const Id id) -> bool {
     if (_orderBook.contains(id))
         return _orderBook.erase(id) > 0;
     return false;
 }
-auto OrderBook::get() const -> std::unordered_map<Id, Order> {
+auto OrderBook::get() const -> const std::unordered_map<Id, Order>& {
     return _orderBook;
 }

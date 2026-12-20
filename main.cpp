@@ -129,15 +129,14 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             }
         }
         auto operator()(const Check& cmd) const -> void {
-            auto it = book.get().find(cmd.id);
-            if (it != book.get().end()) {
+            if (auto it = book.get().find(cmd.id); it != book.get().end()) {
                 std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
                 send(client,str);
             }
         }
         auto operator()(const Cancel& cmd) const -> void {
             auto rv = book.remove(cmd.id);
-            std::string str1 = std::format("order {} removed successfuly\n",cmd.id);
+            std::string str1 = std::format("order {} removed successfully\n",cmd.id);
             std::string str2 = "ERR\n";
             if (rv) send(client,str1);
             else send(client,str2);
