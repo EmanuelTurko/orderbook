@@ -22,7 +22,7 @@ auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
 template<>
 auto OrderBook::recordTrade<BUY>(const Order &buyer,const Order &seller,Quantity qty,Price price) -> void {
     _trades.emplace_back(Trade{
-        .time = steady_clock::now(),
+        .time = system_clock::now(),
         .buyId = buyer.getId(),
         .sellId = seller.getId(),
         .qty = qty,
@@ -32,7 +32,7 @@ auto OrderBook::recordTrade<BUY>(const Order &buyer,const Order &seller,Quantity
 template<>
 auto OrderBook::recordTrade<SELL>(const Order &seller,const Order &buyer,Quantity qty,Price price) -> void {
     _trades.emplace_back(Trade{
-        .time = steady_clock::now(),
+        .time = system_clock::now(),
         .buyId = buyer.getId(),
         .sellId = seller.getId(),
         .qty = qty,

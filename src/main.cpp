@@ -1,4 +1,5 @@
 #include <iostream>
+#include <ranges>
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -12,6 +13,36 @@
 namespace {
 #define BUFFER_SIZE 64
 
+    struct NewOrder{OrderType type;Quantity qty;Price price;};
+    struct View{};
+    struct Trades{};
+    struct Cancel {Id id;};
+    struct Check {Id id;};
+    using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
+
+    auto toOrder(const NewOrder& ord) -> Order {
+        return Order{ord.type,ord.qty,ord.price};
+    }
+    auto formatOrder(const Order& order) -> std::string {
+        return std::format("Id: {}, Type: {}, Quantity: {}, Price: {}.\n",
+            std::to_string(order.getId()),
+            order.getTypeString(),
+            std::to_string(order.getQuantity()),
+            std::to_string(order.getPrice()));
+
+    }
+    auto formatTrade(const Trade& trade) -> std::string {
+        auto time = std::format("{:%H:%M:%S}",
+            std::chrono::zoned_time{std::chrono::current_zone(),
+                std::chrono::floor<std::chrono::seconds>(trade.time)});
+
+        return std::format("{}, buyId: {}, sellId: {}, Quantity: {}, Price: {}.\n",
+            time,
+             std::to_string(trade.buyId),
+             std::to_string(trade.sellId),
+             std::to_string(trade.qty),
+             std::to_string(trade.price));
+    }
     auto parseInt(std::string_view sv) -> std::optional<int>{
         int rv{};
         auto end = sv.data()+sv.size();
@@ -19,15 +50,7 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-    struct NewOrder{OrderType type;Quantity qty;Price price;};
-    struct View{};
-    struct Trades{};
-    struct Cancel {Id id;};
-    struct Check {Id id;};
-    using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
-    auto toOrder(const NewOrder& ord) -> Order {
-        return Order{ord.type,ord.qty,ord.price};
-    }
+
     auto sendAll(FileDescriptor& fd, std::string_view msg)-> bool {
         size_t sent{};
         while (sent < msg.size()) {
@@ -139,17 +162,20 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             sendAll(client,str);
         }
         auto operator()(const View&) const -> void {
-            for (const auto& [id,order] : book.get()) {
-                auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str() +"\n";
-
-                sendAll(client,str);
-            }
+           if (book.get().empty()) {
+               sendAll(client,"NO ORDERS\n");
+               return;
+           }
+            for (const auto &o: book.get() | std::views::values)
+                sendAll(client,formatOrder(o));
         }
         auto operator()(const Trades&) const ->void {
-            for (const auto&[time, buyId, sellId, qty, price] : book.trades()) {
-                auto str = std::format("{} buyid: {} sellid: {} quantity: {} price: {}",
-                    time.time_since_epoch().count(),buyId,sellId,qty,price);
-                sendAll(client,str);
+            if (book.trades().empty()) {
+                sendAll(client,"NO TRADES\n");
+                return;
+            }
+            for (const auto& trade : book.trades()) {
+                sendAll(client,formatTrade(trade));
             }
         }
         auto operator()(const Check& cmd) const -> void {

@@ -6,8 +6,9 @@ using Id = int;
 using Price = int;
 using Quantity = int;
 using steady_clock = std::chrono::steady_clock;
+using system_clock = std::chrono::system_clock;
 struct Trade {
-    steady_clock::time_point time;
+    system_clock::time_point time;
     Id buyId;
     Id sellId;
     Quantity qty;
