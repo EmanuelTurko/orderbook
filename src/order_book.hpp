@@ -24,7 +24,7 @@ public:
 private:
     auto match(Order &incoming) -> void;
     template<OrderType T>
-    auto isBetterPrice(Price resting,Price incoming) -> bool;
+    auto isBetterPrice(Price candidate,Price best) -> bool;
     template<OrderType T>
     auto canTrade(Price resting,Price incoming) -> bool;
     template<OrderType T>

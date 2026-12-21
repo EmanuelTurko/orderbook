@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstdint>
-#include <iostream>
 #include <string>
 #include <atomic>
 
@@ -59,12 +57,6 @@ public:
             _quantity = 0;
         }
         return left;
-    }
-    auto print() const -> std::stringstream {
-        std::stringstream ss{};
-        ss << getTypeString() << " " << _quantity << " " << _price << "\n";
-        return ss;
-        //std::cout << "type: " << getTypeString() << "price: " << _price << "quantity: " << _quantity << "\n";
     }
 
 private:
