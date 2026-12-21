@@ -99,9 +99,7 @@ auto OrderBook::add(Order &incoming) -> Id {
     return id;
 }
 auto OrderBook::remove(const Id id) -> bool {
-    if (_orderBook.contains(id))
-        return _orderBook.erase(id) > 0;
-    return false;
+    return _orderBook.erase(id) > 0;
 }
 auto OrderBook::get() const -> const std::unordered_map<Id, Order>& {
     return _orderBook;

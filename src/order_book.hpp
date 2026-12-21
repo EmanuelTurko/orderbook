@@ -5,7 +5,6 @@
 
 #include <atomic>
 #include <unordered_map>
-#include <boost/functional/hash.hpp>
 #include <cassert>
 #include <vector>
 

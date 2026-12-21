@@ -1,10 +1,7 @@
 #pragma once
 
-#include <string>
-#include <atomic>
-
-
 #include "common.hpp"
+#include <cassert>
 
 enum OrderType:uint8_t { BUY, SELL };
 class Order {
@@ -20,7 +17,7 @@ public:
     }
 
     auto operator==(const Order& other) const -> bool {
-        return  _quantity == other._quantity && _price == other._price;
+        return  _type == other._type && _quantity == other._quantity && _price == other._price;
     }
     auto setId(Id id) -> void { _id = id;}
     [[nodiscard]] auto getType() const -> OrderType {
@@ -42,21 +39,11 @@ public:
         return _timestamp;
     }
 
-    auto reduceQuantity(const int amount) -> Quantity {
-        Quantity left{};
+    auto reduceQuantity(const Quantity amount) -> Quantity {
+        assert(amount <= _quantity);
 
-        if (amount < _quantity) {
-            left = _quantity - amount;
-            _quantity = left;
-        }
-        else if (amount == _quantity) {
-            _quantity = left = 0;
-        }
-        else {
-            left = amount - _quantity;
-            _quantity = 0;
-        }
-        return left;
+        _quantity -= amount;
+        return _quantity;
     }
 
 private:

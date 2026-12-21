@@ -1,6 +1,7 @@
+
+#include <cstring>
 #include <iostream>
 #include <ranges>
-
 #include <sys/types.h>
 #include <sys/socket.h>
 
@@ -11,7 +12,7 @@
 
 
 namespace {
-#define BUFFER_SIZE 64
+constexpr std::size_t BUFFER_SIZE =  64;
 
     struct NewOrder{OrderType type;Quantity qty;Price price;};
     struct View{};
@@ -20,8 +21,8 @@ namespace {
     struct Check {Id id;};
     using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
 
-    auto toOrder(const NewOrder& ord) -> Order {
-        return Order{ord.type,ord.qty,ord.price};
+    auto toOrder(const NewOrder& order) -> Order {
+        return Order{order.type,order.qty,order.price};
     }
     auto formatOrder(const Order& order) -> std::string {
         return std::format("Id: {}, Type: {}, Quantity: {}, Price: {}.\n",
@@ -50,19 +51,18 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-
-    auto sendAll(FileDescriptor& fd, std::string_view msg)-> bool {
+    auto sendAll(FileDescriptor& to, std::string_view msg)-> bool {
         size_t sent{};
         while (sent < msg.size()) {
-            auto bytes = ::send(fd.get(),msg.data() + sent,msg.size()-sent,MSG_NOSIGNAL);
+            auto bytes = ::send(to.get(),msg.data() + sent,msg.size()-sent,MSG_NOSIGNAL);
             if (bytes < 0) return false;
             sent += bytes;
         }
         return true;
     }
-    auto recv(FileDescriptor& from,std::string& buffer) -> ssize_t {
+    auto recv(FileDescriptor& from,std::string& msg) -> ssize_t {
         ssize_t bytes;
-        if (bytes = ::recv(from.get(),buffer.data(),buffer.size(),0); bytes < 0) {
+        if (bytes = ::recv(from.get(),msg.data(),msg.size(),0); bytes < 0) {
             perror("recv");
             return -1;
         }
@@ -180,10 +180,10 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
         }
         auto operator()(const Check& cmd) const -> void {
             if (auto it = book.get().find(cmd.id); it != book.get().end()) {
-                std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
-                sendAll(client,str);
+                sendAll(client,formatOrder(it->second));
+                return;
             }
-            else sendAll(client,"not found");
+            sendAll(client,"ERR unknown id\n");
         }
         auto operator()(const Cancel& cmd) const -> void {
             auto rv = book.remove(cmd.id);
@@ -198,13 +198,6 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
     std::visit(CommandVisitor{client,book},command);
 }
 void handleClient(FileDescriptor& client, OrderBook& book) {
-    {
-        for (const auto& [id,order] : book.get()) {
-            auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
-            sendAll(client,str);
-        }
-    }
-
 
     LineBuffer lb{};
     std::string str(BUFFER_SIZE,'\0');
