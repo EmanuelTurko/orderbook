@@ -15,7 +15,7 @@ public:
         auto line = _pending.substr(0,steps);
         _pending.erase(0,steps+1);
 
-        if (line.back() == '\r') {
+        if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
         return line;

@@ -8,43 +8,17 @@ class Order {
 public:
     Order() = delete;
 
-    Order(const OrderType type, const Quantity quantity, const Price price)
-        :_type(type)
-        ,_quantity(quantity)
-        ,_price(price) {
-        _id = -1;
-        _timestamp = steady_clock::now();
-    }
+    Order(const OrderType type, const Quantity quantity, const Price price);
 
-    auto operator==(const Order& other) const -> bool {
-        return  _type == other._type && _quantity == other._quantity && _price == other._price;
-    }
-    auto setId(Id id) -> void { _id = id;}
-    [[nodiscard]] auto getType() const -> OrderType {
-        return _type;
-    }
-    [[nodiscard]] auto getTypeString() const -> std::string {
-        return _type == BUY? "BUY" : _type == SELL? "SELL" : "";
-    }
-    [[nodiscard]] auto getId() const -> Id {
-        return _id;
-    }
-    [[nodiscard]] auto getQuantity() const -> Quantity {
-        return _quantity;
-    }
-    [[nodiscard]] auto getPrice() const -> Price {
-        return _price;
-    }
-    [[nodiscard]] auto getTimestamp() const -> steady_clock::time_point {
-        return _timestamp;
-    }
+    [[nodiscard]] auto getType() const -> OrderType;
+    [[nodiscard]] auto getTypeString() const -> std::string;
+    [[nodiscard]] auto getId() const -> Id;
+    [[nodiscard]] auto getQuantity() const -> Quantity;
+    [[nodiscard]] auto getPrice() const -> Price;
+    [[nodiscard]] auto getTimestamp() const -> steady_clock::time_point;
 
-    auto reduceQuantity(const Quantity amount) -> Quantity {
-        assert(amount <= _quantity);
-
-        _quantity -= amount;
-        return _quantity;
-    }
+    auto setId(Id id) -> void;
+    auto reduceQuantity(const Quantity amount) -> Quantity;
 
 private:
     Id _id{};

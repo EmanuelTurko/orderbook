@@ -1,1 +1,45 @@
 #include "order.hpp"
+
+
+Order::Order(const OrderType type, const Quantity quantity, const Price price)
+    : _type(type)
+      , _quantity(quantity)
+      , _price(price) {
+    _id = -1;
+    _timestamp = steady_clock::now();
+}
+
+[[nodiscard]] auto Order::getType() const -> OrderType {
+    return _type;
+}
+
+[[nodiscard]] auto Order::getTypeString() const -> std::string {
+    return _type == BUY ? "BUY" : _type == SELL ? "SELL" : "";
+}
+
+[[nodiscard]] auto Order::getId() const -> Id {
+    return _id;
+}
+
+[[nodiscard]] auto Order::getQuantity() const -> Quantity {
+    return _quantity;
+}
+
+[[nodiscard]] auto Order::getPrice() const -> Price {
+    return _price;
+}
+
+[[nodiscard]] auto Order::getTimestamp() const -> steady_clock::time_point {
+    return _timestamp;
+}
+
+auto Order::setId(Id id) -> void {
+    _id = id;
+}
+
+auto Order::reduceQuantity(const Quantity amount) -> Quantity {
+    assert(amount <= _quantity);
+
+    _quantity -= amount;
+    return _quantity;
+}
