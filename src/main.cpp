@@ -28,10 +28,14 @@ namespace {
     auto toOrder(const NewOrder& ord) -> Order {
         return Order{ord.type,ord.qty,ord.price};
     }
-    auto send(FileDescriptor& fd, std::string_view msg) -> void{
-        if (msg.empty()) return;
-
-        ::send(fd.get(),msg.data(),msg.size(),0);
+    auto sendAll(FileDescriptor& fd, std::string_view msg)-> bool {
+        size_t sent{};
+        while (sent < msg.size()) {
+            auto bytes = ::send(fd.get(),msg.data() + sent,msg.size()-sent,MSG_NOSIGNAL);
+            if (bytes < 0) return false;
+            sent += bytes;
+        }
+        return true;
     }
     auto recv(FileDescriptor& from,std::string& buffer) -> ssize_t {
         ssize_t bytes;
@@ -132,35 +136,35 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
 
             std::string str;
             str = std::format("OK order id:{} ",id);
-            send(client,str);
+            sendAll(client,str);
         }
         auto operator()(const View&) const -> void {
             for (const auto& [id,order] : book.get()) {
                 auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str() +"\n";
 
-                send(client,str);
+                sendAll(client,str);
             }
         }
         auto operator()(const Trades&) const ->void {
             for (const auto&[time, buyId, sellId, qty, price] : book.trades()) {
                 auto str = std::format("{} buyid: {} sellid: {} quantity: {} price: {}",
                     time.time_since_epoch().count(),buyId,sellId,qty,price);
-                send(client,str);
+                sendAll(client,str);
             }
         }
         auto operator()(const Check& cmd) const -> void {
             if (auto it = book.get().find(cmd.id); it != book.get().end()) {
                 std::string str = std::format("{} {}\n",it->second.getTypeString(),it->second.getPrice());;
-                send(client,str);
+                sendAll(client,str);
             }
-            else send(client,"not found");
+            else sendAll(client,"not found");
         }
         auto operator()(const Cancel& cmd) const -> void {
             auto rv = book.remove(cmd.id);
             std::string str1 = std::format("order {} removed successfully\n",cmd.id);
             std::string str2 = "ERR\n";
-            if (rv) send(client,str1);
-            else send(client,str2);
+            if (rv) sendAll(client,str1);
+            else sendAll(client,str2);
         }
 
     };
@@ -171,7 +175,7 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
     {
         for (const auto& [id,order] : book.get()) {
             auto str = "id: " + std::to_string(id) + " " + order.print().rdbuf()->str();
-            send(client.get(),str.c_str(),str.size(),0);
+            sendAll(client,str);
         }
     }
 
@@ -185,7 +189,7 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
         while (auto line = lb.nextLine()) {
             auto command = parseCommand(*line);
             if (!command.has_value()) {
-                send(client,"ERR invalid command\n");
+                sendAll(client,"ERR invalid command\n");
                 continue;
             }
             execute(*command, client, book);
