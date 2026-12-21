@@ -1,17 +1,17 @@
 #include <iostream>
 
-#include <string>
 #include <sys/types.h>
 #include <sys/socket.h>
-#include <netdb.h>
-#include <stdexcept>
 
 #include "addr_info.hpp"
 #include "order_book.hpp"
 #include "file_descriptor.hpp"
+#include "line_buffer.hpp"
 
 
 namespace {
+#define BUFFER_SIZE 64
+
     auto parseInt(std::string_view sv) -> std::optional<int>{
         int rv{};
         auto end = sv.data()+sv.size();
@@ -33,6 +33,14 @@ namespace {
 
         ::send(fd.get(),msg.data(),msg.size(),0);
     }
+    auto recv(FileDescriptor& from,std::string& buffer) -> ssize_t {
+        ssize_t bytes;
+        if (bytes = ::recv(from.get(),buffer.data(),buffer.size(),0); bytes < 0) {
+            perror("recv");
+            return -1;
+        }
+        return bytes;
+    }
 }
 
 class TcpListener {
@@ -48,6 +56,7 @@ public:
         AddrInfo info{port,hints};
         int yes{1};
 
+        assert(&info);
         _sock = FileDescriptor(socket(info->ai_family,info->ai_socktype,info->ai_protocol));
         if (_sock.get() <0)
             throw std::runtime_error("socket" + std::string(strerror(errno)));
@@ -167,23 +176,20 @@ void handleClient(FileDescriptor& client, OrderBook& book) {
     }
 
 
-    char buf[64];
-    ssize_t bytes;
+    LineBuffer lb{};
+    std::string str(BUFFER_SIZE,'\0');
     while (true) {
-        if (bytes = recv(client.get(),buf,64-1,0); bytes < 0) {
-            perror("recv");
-            return;
+        auto bytes = recv(client,str);
+        if (bytes <= 0) return;
+        lb.append({str.data(),static_cast<size_t>(bytes)});
+        while (auto line = lb.nextLine()) {
+            auto command = parseCommand(*line);
+            if (!command.has_value()) {
+                send(client,"ERR invalid command\n");
+                continue;
+            }
+            execute(*command, client, book);
         }
-        if (bytes == 0) return;
-        buf[bytes-1]  = '\0';
-        auto command = parseCommand(buf);
-        if (!command.has_value()) {
-            auto str = "ERR invalid command\n";
-            auto size = strlen(str);
-            send(client.get(),str,size,0);
-            continue;
-        }
-        execute(*command,client,book);
     }
 }
 int main(int argc, char *argv[]) {

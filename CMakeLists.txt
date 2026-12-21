@@ -10,6 +10,7 @@ add_executable(ob
         src/order_book.cpp
         src/common.hpp
         src/addr_info.hpp
+        src/line_buffer.hpp
 )
 target_link_libraries(ob PUBLIC Boost::headers)
 target_compile_options(
