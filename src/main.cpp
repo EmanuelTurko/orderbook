@@ -68,6 +68,17 @@ constexpr std::size_t BUFFER_SIZE =  64;
         }
         return bytes;
     }
+
+    auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string {
+        if (auto it = book.get().find(id); it != book.get().end()) {
+            auto qty = it->second.getQuantity();
+            auto price = it->second.getPrice();
+            if (qty == original)
+                return std::format("ACK id:{} placed {}|{} successfully\n", id,qty,price);
+            return std::format("PARTIAL id:{} filled {} resting {}|{}\n", id, original - qty, qty,price);
+        }
+        return std::format("FILLED id:{} qty {}\n", id, original);
+    }
 }
 
 class TcpListener {
@@ -156,10 +167,7 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
         auto operator()(const NewOrder& cmd) const -> void {
             auto o = toOrder(cmd);
             auto id = book.add(o);
-
-            std::string str;
-            str = std::format("OK order id:{} ",id);
-            sendAll(client,str);
+            sendAll(client,describeResult(book,id,cmd.qty));
         }
         auto operator()(const View&) const -> void {
            if (book.get().empty()) {
