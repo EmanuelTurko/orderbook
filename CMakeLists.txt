@@ -5,11 +5,11 @@ find_package(Boost 1.81 REQUIRED CONFIG COMPONENTS headers)
 
 
 add_executable(ob
-        main.cpp
-        order.cpp
-        order_book.cpp
-        common.hpp
-        addr_info.hpp
+        src/main.cpp
+        src/order.cpp
+        src/order_book.cpp
+        src/common.hpp
+        src/addr_info.hpp
 )
 target_link_libraries(ob PUBLIC Boost::headers)
 target_compile_options(
