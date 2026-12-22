@@ -40,7 +40,7 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     if (sv == "trades")
         return Trades{};
     if (sv == "mine")
-        return Mine{owner};
+        return Mine{};
     if (sv == "check") {
         if (auto id = parseInt(rest);
             id.has_value()) return Check{*id};

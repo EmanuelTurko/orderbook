@@ -32,13 +32,14 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
             auto id = book.add(o);
             sendAll(client,describeResult(book,id,cmd.qty));
         }
-        auto operator()(const View&) const -> void {
-            if (book.get().empty()) {
-                sendAll(client,"NO ORDERS\n");
+
+        auto operator()(const View &) const -> void {
+            if (auto b = book.get(); !b.empty()) {
+                for (const auto& o : b | std::views::values)
+                    sendAll(client, formatOrder(o));
                 return;
             }
-            for (auto orders = std::views::values(book.get()); const auto &o: orders)
-                sendAll(client,formatOrder(o));
+            sendAll(client, "NO ORDERS\n");
         }
         auto operator()(const Trades&) const ->void {
             if (book.trades().empty()) {
@@ -50,8 +51,8 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
             }
         }
         auto operator()(const Mine&) const -> void {
-            if (const auto orders = book.getOrdersOf(self); !orders.empty()) {
-                for (const auto o : orders) {
+            if (const auto& orders = book.getOrdersOf(self); !orders.empty()) {
+                for (const auto& o : orders) {
                 sendAll(client,formatOrder(o));
                 }
                 return;

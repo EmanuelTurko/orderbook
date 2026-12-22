@@ -8,7 +8,7 @@
 struct NewOrder{ClientId owner;OrderType type;Quantity qty;Price price;};
 struct View{};
 struct Trades{};
-struct Mine{ClientId owner;};
+struct Mine{};
 struct Cancel {Id id;};
 struct Check {Id id;};
 using Command = std::variant<NewOrder,View,Trades,Mine,Cancel,Check>;
