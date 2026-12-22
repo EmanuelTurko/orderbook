@@ -3,51 +3,12 @@
 #include <ranges>
 #include <thread>
 
-#include "order_book.hpp"
-#include "line_buffer.hpp"
+#include "session.hpp"
 #include "tcp_listener.hpp"
 
 
 namespace {
 constexpr std::size_t BUFFER_SIZE =  64;
-
-    struct NewOrder{OrderType type;Quantity qty;Price price;};
-    struct View{};
-    struct Trades{};
-    struct Cancel {Id id;};
-    struct Check {Id id;};
-    using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
-
-    auto toOrder(const NewOrder& order) -> Order {
-        return Order{order.type,order.qty,order.price};
-    }
-    auto formatOrder(const Order& order) -> std::string {
-        return std::format("Id: {}, Type: {}, Quantity: {}, Price: {}.\n",
-            std::to_string(order.getId()),
-            order.getTypeString(),
-            std::to_string(order.getQuantity()),
-            std::to_string(order.getPrice()));
-
-    }
-    auto formatTrade(const Trade& trade) -> std::string {
-        auto time = std::format("{:%H:%M:%S}",
-            std::chrono::zoned_time{std::chrono::current_zone(),
-                std::chrono::floor<std::chrono::seconds>(trade.time)});
-
-        return std::format("{}, buyId: {}, sellId: {}, Quantity: {}, Price: {}.\n",
-            time,
-             std::to_string(trade.buyId),
-             std::to_string(trade.sellId),
-             std::to_string(trade.qty),
-             std::to_string(trade.price));
-    }
-    auto parseInt(std::string_view sv) -> std::optional<int>{
-        int rv{};
-        auto end = sv.data()+sv.size();
-        auto [ptr,ec] = std::from_chars(sv.data(),end,rv);
-        if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
-        return std::optional{rv};
-    }
     auto sendAll(FileDescriptor& to, std::string_view msg)-> bool {
         size_t sent{};
         while (sent < msg.size()) {
@@ -65,59 +26,6 @@ constexpr std::size_t BUFFER_SIZE =  64;
         }
         return bytes;
     }
-
-    auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string {
-        if (auto order = book.find(id); order.has_value()) {
-            auto qty = order->getQuantity();
-            auto price = order->getPrice();
-            if (qty == original)
-                return std::format("ACK id:{} placed {}|{} successfully\n", id,qty,price);
-            return std::format("PARTIAL id:{} filled {} resting {}|{}\n", id, original - qty, qty,price);
-        }
-        return std::format("FILLED id:{} qty {}\n", id, original);
-    }
-}
-auto parseCommand(std::string_view line) -> std::optional<Command> {
-    if (line.empty()) return std::nullopt;
-
-    std::string_view rest{};
-    auto sv = line.substr(0,line.find(' '));
-    if (sv != line) rest = line.substr(sv.size()+1);
-
-    if (sv == "view")
-        return View{};
-    if (sv == "trades")
-        return Trades{};
-    if (sv == "check") {
-        if (auto id = parseInt(rest);
-            id.has_value()) return Check{*id};
-    }
-    if (sv == "cancel") {
-        if (auto id = parseInt(rest);
-            id.has_value()) return Cancel{*id};
-    }
-    if (sv == "buy" || sv == "sell") {
-        OrderType type = sv == "buy"? BUY : SELL;
-        Price price{};
-        Quantity qty{};
-        auto pos = rest.find(' ');
-        if (pos == std::string_view::npos) return std::nullopt;
-        {
-            auto opt = parseInt(rest.substr(0,pos));
-            if (!opt) return std::nullopt;
-            qty = *opt;
-        }
-        rest = rest.substr(pos+1);
-        {
-            auto opt = parseInt(rest);
-            if (!opt) return std::nullopt;
-            price = *opt;
-        }
-        return NewOrder{.type = type, .qty = qty, .price = price};
-    }
-    return std::nullopt;
-
-
 }
 void execute(Command& command,FileDescriptor& client,OrderBook& book) {
     struct CommandVisitor {

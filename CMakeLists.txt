@@ -3,7 +3,7 @@ project(ob CXX)
 set(CMAKE_CXX_STANDARD 20)
 find_package(Boost 1.81 REQUIRED CONFIG COMPONENTS headers)
 
-add_library(ob_core src/order_book.cpp src/order.cpp)
+add_library(ob_core src/order_book.cpp src/order.cpp src/protocol.cpp)
 target_include_directories(ob_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(ob_core PUBLIC Boost::headers)
 target_compile_options(ob_core PRIVATE -Wall -Wextra -Wshadow)
