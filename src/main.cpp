@@ -2,6 +2,7 @@
 #include <cstring>
 #include <iostream>
 #include <ranges>
+#include <thread>
 #include <sys/types.h>
 #include <sys/socket.h>
 
@@ -205,7 +206,7 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
 
     std::visit(CommandVisitor{client,book},command);
 }
-void handleClient(FileDescriptor& client, OrderBook& book) {
+void handleClient(FileDescriptor client, OrderBook& book) {
 
     LineBuffer lb{};
     std::string str(BUFFER_SIZE,'\0');
@@ -237,7 +238,8 @@ int main(int argc, char *argv[]) {
                 perror("accept");
                 continue;
             }
-            handleClient(cfd,ob);
+            std::thread t(handleClient,std::move(cfd),std::ref(ob));
+            t.detach();
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
