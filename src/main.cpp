@@ -71,9 +71,9 @@ constexpr std::size_t BUFFER_SIZE =  64;
     }
 
     auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string {
-        if (auto it = book.get().find(id); it != book.get().end()) {
-            auto qty = it->second.getQuantity();
-            auto price = it->second.getPrice();
+        if (auto order = book.find(id); order.has_value()) {
+            auto qty = order->getQuantity();
+            auto price = order->getPrice();
             if (qty == original)
                 return std::format("ACK id:{} placed {}|{} successfully\n", id,qty,price);
             return std::format("PARTIAL id:{} filled {} resting {}|{}\n", id, original - qty, qty,price);
@@ -175,7 +175,7 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
                sendAll(client,"NO ORDERS\n");
                return;
            }
-            for (const auto &o: book.get() | std::views::values)
+           for (auto orders = std::views::values(book.get()); const auto &o: orders)
                 sendAll(client,formatOrder(o));
         }
         auto operator()(const Trades&) const ->void {
@@ -188,8 +188,8 @@ void execute(Command& command,FileDescriptor& client,OrderBook& book) {
             }
         }
         auto operator()(const Check& cmd) const -> void {
-            if (auto it = book.get().find(cmd.id); it != book.get().end()) {
-                sendAll(client,formatOrder(it->second));
+            if (auto order = book.find(cmd.id); order.has_value()) {
+                sendAll(client,formatOrder(*order));
                 return;
             }
             sendAll(client,"ERR unknown id\n");

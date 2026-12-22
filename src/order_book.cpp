@@ -84,12 +84,23 @@ auto OrderBook::match(Order& incoming) -> void {
     incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
 }
 
-auto OrderBook::trades() const -> const std::vector<Trade>& {
+auto OrderBook::trades() const -> std::vector<Trade> {
+    std::scoped_lock lock(_mtx);
     return _trades;
+}
+
+auto OrderBook::find(const Id id) const -> std::optional<Order> {
+
+    std::scoped_lock lock(_mtx);
+    if (auto it = _orderBook.find(id); it != _orderBook.end()) {
+        return it->second;
+    }
+    return std::nullopt;
 }
 
 auto OrderBook::add(Order &incoming) -> Id {
 
+    std::scoped_lock lock(_mtx);
     auto id = _id.fetch_add(1);
     incoming.setId(id);
     match(incoming);
@@ -99,8 +110,10 @@ auto OrderBook::add(Order &incoming) -> Id {
     return id;
 }
 auto OrderBook::remove(const Id id) -> bool {
+    std::scoped_lock lock(_mtx);
     return _orderBook.erase(id) > 0;
 }
-auto OrderBook::get() const -> const std::unordered_map<Id, Order>& {
+auto OrderBook::get() const -> std::unordered_map<Id, Order> {
+    std::scoped_lock lock(_mtx);
     return _orderBook;
 }

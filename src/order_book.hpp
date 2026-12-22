@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <cassert>
 #include <vector>
+#include <mutex>
 
 using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
@@ -18,8 +19,9 @@ public:
 
     auto add(Order& incoming) -> Id;
     auto remove(Id id) -> bool;
-    auto get() const -> const std::unordered_map< Id,Order>&;
-    auto trades() const -> const std::vector<Trade>&;
+    auto get() const -> std::unordered_map< Id,Order>;
+    auto trades() const -> std::vector<Trade>;
+    auto find(const Id id) const -> std::optional<Order>;
 private:
     auto match(Order &incoming) -> void;
     template<OrderType T>
@@ -38,5 +40,5 @@ private:
     std::unordered_map<Id, Order> _orderBook{};
     std::vector<Trade> _trades{};
     std::atomic<int> _id{};
-
+    mutable std::mutex _mtx;
 };
