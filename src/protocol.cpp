@@ -8,7 +8,7 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-    auto parseType(const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
+    auto parseNewOrder(const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
         Price price{};
         Quantity qty{};
         auto pos = sv.find(' ');
@@ -49,7 +49,7 @@ auto parseCommand(std::string_view line) -> std::optional<Command> {
     }
     if (sv == "buy" || sv == "sell") {
         OrderType type = sv == "buy"? BUY : SELL;
-       return parseType(type,sv);
+       return parseNewOrder(type,rest);
     }
     return std::nullopt;
 }

@@ -23,7 +23,6 @@ public:
         AddrInfo info{port,hints};
         int yes{1};
 
-        assert(&info);
         _sock = FileDescriptor(socket(info->ai_family,info->ai_socktype,info->ai_protocol));
         if (_sock.get() <0)
             throw std::runtime_error("socket: " + std::string(strerror(errno)));
