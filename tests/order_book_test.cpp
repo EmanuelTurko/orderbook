@@ -3,8 +3,10 @@
 
 namespace {
     // add() takes Order&, so every order needs a named variable.
-    auto place(OrderBook& book, OrderType type, Quantity qty, Price price) -> Id {
-        Order order{type, qty, price};
+    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+        // default: buyers are client 1, sellers client 2, so they may trade with each other
+        if (owner == -1) owner = (type == BUY) ? 1 : 2;
+        Order order{owner, type, qty, price};
         return book.add(order);
     }
 }
@@ -103,6 +105,25 @@ TEST(OrderBook, NoCrossWhenSellAboveBuy) {
     EXPECT_TRUE(book.trades().empty());
 }
 
+TEST(OrderBook, SelfTradeIsSkipped) {
+    OrderBook book;
+    place(book, SELL, 5, 10, 7);
+    place(book, BUY, 5, 10, 7);   // same client: must not trade with itself
+
+    EXPECT_TRUE(book.trades().empty());
+    EXPECT_EQ(book.get().size(), 2u);
+}
+
+TEST(OrderBook, SelfTradeSkipsToNextClient) {
+    OrderBook book;
+    place(book, SELL, 5, 10, 7);  // own order, better price
+    place(book, SELL, 5, 11, 8);  // someone else's
+    place(book, BUY, 5, 11, 7);
+
+    ASSERT_EQ(book.trades().size(), 1u);
+    EXPECT_EQ(book.trades()[0].price, 11);
+}
+
 TEST(OrderBook, IdsAreUnique) {
     OrderBook book;
     const auto a = place(book, BUY, 1, 1);
@@ -134,15 +155,45 @@ TEST(OrderBook, TradeSidesRecordedRight) {
     EXPECT_EQ(book.trades()[0].sellId, incomingSell);
 }
 
-TEST(OrderBook, RemoveExisting) {
+TEST(OrderBook, RemoveOwnOrder) {
     OrderBook book;
-    const auto id = place(book, BUY, 5, 10);
+    const auto id = place(book, BUY, 5, 10, 7);
 
-    EXPECT_TRUE(book.remove(id));
+    EXPECT_EQ(book.remove(7, id), RemoveResult::Removed);
     EXPECT_FALSE(book.get().contains(id));
+}
+
+TEST(OrderBook, RemoveSomeoneElsesOrder) {
+    OrderBook book;
+    const auto id = place(book, BUY, 5, 10, 7);
+
+    EXPECT_EQ(book.remove(8, id), RemoveResult::NotOwner);
+    EXPECT_TRUE(book.get().contains(id));   // still there
 }
 
 TEST(OrderBook, RemoveMissing) {
     OrderBook book;
-    EXPECT_FALSE(book.remove(12345));
+    EXPECT_EQ(book.remove(0, 12345), RemoveResult::NotFound);
+}
+
+TEST(OrderBook, OrdersOfFiltersByOwner) {
+    OrderBook book;
+    place(book, BUY, 5, 10, 1);
+    place(book, BUY, 6, 11, 2);
+    place(book, SELL, 7, 50, 1);
+
+    const auto mine = book.getOrdersOf(1);
+    ASSERT_EQ(mine.size(), 2u);
+    for (const auto& order : mine) EXPECT_EQ(order.getOwner(), 1);
+    EXPECT_TRUE(book.getOrdersOf(3).empty());
+}
+
+TEST(OrderBook, FindReturnsCopyOrNothing) {
+    OrderBook book;
+    const auto id = place(book, BUY, 5, 10);
+
+    auto found = book.find(id);
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->getQuantity(), 5);
+    EXPECT_FALSE(book.find(id + 100).has_value());
 }
