@@ -23,11 +23,15 @@ auto OrderBook::canTrade<SELL>(Price resting,Price incoming) -> bool {
     return incoming <= resting;
 }
 
+
+// Incoming is the buyer: append it to the tape with buy/sell ids in the right slots
 template<>
 auto OrderBook::recordTrade<BUY>(const Order &buyer,const Order &seller,Quantity qty,Price price) -> void {
     _trades.emplace_back(Trade{
         .time = system_clock::now(),
+        .buyer = buyer.getOwner(),
         .buyId = buyer.getId(),
+        .seller = seller.getOwner(),
         .sellId = seller.getId(),
         .qty = qty,
         .price = price
@@ -37,7 +41,9 @@ template<>
 auto OrderBook::recordTrade<SELL>(const Order &seller,const Order &buyer,Quantity qty,Price price) -> void {
     _trades.emplace_back(Trade{
         .time = system_clock::now(),
+        .buyer = buyer.getOwner(),
         .buyId = buyer.getId(),
+        .seller = seller.getOwner(),
         .sellId = seller.getId(),
         .qty = qty,
         .price = price
@@ -74,7 +80,7 @@ auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iter
 
     return quantity;
 }
-
+// Keeps trading until the incoming order is filled or nothing crosses anymore
 template<OrderType T>
 auto OrderBook::match(Order& incoming) -> void {
     assert(incoming.getType() == T);
@@ -85,6 +91,7 @@ auto OrderBook::match(Order& incoming) -> void {
         executeTrade<T>(incoming,it);
     }
 }
+// Runtime side -> compile-time side dispatch
 auto OrderBook::match(Order& incoming) -> void {
     incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
 }
@@ -92,6 +99,17 @@ auto OrderBook::match(Order& incoming) -> void {
 auto OrderBook::trades() const -> std::vector<Trade> {
     std::scoped_lock lock(_mtx);
     return _trades;
+}
+
+auto OrderBook::getTradesOf(ClientId owner) const -> std::vector<Trade> {
+
+    std::vector<Trade> trades;
+
+    for (const auto& trade : _trades | std::views::filter([&](const auto &t) {
+        return t.seller == owner || t.buyer == owner;
+    }))
+        trades.emplace_back(trade);
+    return trades;
 }
 
 auto OrderBook::find(const Id id) const -> std::optional<Order> {

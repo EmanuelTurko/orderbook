@@ -10,7 +10,9 @@ using steady_clock = std::chrono::steady_clock;
 using system_clock = std::chrono::system_clock;
 struct Trade {
     system_clock::time_point time;
+    ClientId buyer;
     Id buyId;
+    ClientId seller;
     Id sellId;
     Quantity qty;
     Price price;

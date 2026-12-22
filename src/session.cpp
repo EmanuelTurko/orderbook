@@ -42,13 +42,12 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
             sendAll(client, "NO ORDERS\n");
         }
         auto operator()(const Trades&) const ->void {
-            if (book.trades().empty()) {
-                sendAll(client,"NO TRADES\n");
+            if (const auto trades = book.getTradesOf(self); !trades.empty()) {
+                for (const auto t: trades)
+                    sendAll(client, formatTrade(t));
                 return;
             }
-            for (const auto& trade : book.trades()) {
-                sendAll(client,formatTrade(trade));
-            }
+            sendAll(client,"NO TRADES\n");
         }
         auto operator()(const Mine&) const -> void {
             if (const auto& orders = book.getOrdersOf(self); !orders.empty()) {

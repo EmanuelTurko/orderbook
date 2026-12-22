@@ -23,6 +23,7 @@ public:
     auto get() const -> std::unordered_map< Id,Order>;
     auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
     auto trades() const -> std::vector<Trade>;
+    auto getTradesOf(ClientId owner) const -> std::vector<Trade>;
     auto find(Id id) const -> std::optional<Order>;
 private:
     auto remove(Id id) -> bool;

@@ -6,7 +6,7 @@ Order::Order(const ClientId owner, const OrderType type, const Quantity quantity
       , _type(type)
       , _quantity(quantity)
       , _price(price) {
-    _id = -1;
+    _id = -1; // -1 = no id yet; OrderBook::add stamps the real one.
     _timestamp = steady_clock::now();
 }
 
@@ -42,6 +42,7 @@ auto Order::setId(Id id) -> void {
     _id = id;
 }
 
+// Fills part of the order, caller guarantees amount <= remaining. Returns what's left.
 auto Order::reduceQuantity(const Quantity amount) -> Quantity {
     assert(amount <= _quantity);
 
