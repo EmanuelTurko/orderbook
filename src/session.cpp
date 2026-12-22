@@ -21,9 +21,10 @@ auto recv(FileDescriptor& from,std::string& msg) -> ssize_t {
     }
     return bytes;
 }
-auto execute(Command& command,FileDescriptor& client,OrderBook& book) -> void {
+auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& book) -> void {
     struct CommandVisitor {
         FileDescriptor& client;
+        ClientId& self;
         OrderBook& book;
 
         auto operator()(const NewOrder& cmd) const -> void {
@@ -48,6 +49,15 @@ auto execute(Command& command,FileDescriptor& client,OrderBook& book) -> void {
                 sendAll(client,formatTrade(trade));
             }
         }
+        auto operator()(const Mine&) const -> void {
+            if (const auto orders = book.getOrdersOf(self); !orders.empty()) {
+                for (const auto o : orders) {
+                sendAll(client,formatOrder(o));
+                }
+                return;
+            }
+            sendAll(client,"NO ORDERS\n");
+        }
         auto operator()(const Check& cmd) const -> void {
             if (auto order = book.find(cmd.id); order.has_value()) {
                 sendAll(client,formatOrder(*order));
@@ -55,21 +65,28 @@ auto execute(Command& command,FileDescriptor& client,OrderBook& book) -> void {
             }
             sendAll(client,"ERR unknown id\n");
         }
-        auto operator()(const Cancel& cmd) const -> void {
-            auto rv = book.remove(cmd.id);
-            std::string str1 = std::format("order {} removed successfully\n",cmd.id);
-            std::string str2 = "ERR\n";
-            if (rv) sendAll(client,str1);
-            else sendAll(client,str2);
+
+        auto operator()(const Cancel &cmd) const -> void {
+            switch (book.remove(self, cmd.id)) {
+                case RemoveResult::Removed:
+                    sendAll(client, "OK Order removed successfully\n");
+                    return;
+                case RemoveResult::NotOwner:
+                    sendAll(client, "ERR Order does not belong to caller\n");
+                    return;
+                case RemoveResult::NotFound:
+                    sendAll(client, "ERR NOT FOUND\n");
+            }
         }
 
     };
 
-    std::visit(CommandVisitor{client,book},command);
+    std::visit(CommandVisitor{client,self,book},command);
 }
 
-auto handleClient(FileDescriptor client, OrderBook& book) -> void {
+auto handleClient(FileDescriptor client,const ClientId owner, OrderBook& book) -> void {
 
+    sendAll(client,std::format("Welcome {}\n",owner));
     LineBuffer lb{};
     std::string str(BUFFER_SIZE,'\0');
     while (true) {
@@ -77,12 +94,12 @@ auto handleClient(FileDescriptor client, OrderBook& book) -> void {
         if (bytes <= 0) return;
         lb.append({str.data(),static_cast<size_t>(bytes)});
         while (auto line = lb.nextLine()) {
-            auto command = parseCommand(*line);
+            auto command = parseCommand(owner,*line);
             if (!command.has_value()) {
                 sendAll(client,"ERR invalid command\n");
                 continue;
             }
-            execute(*command, client, book);
+            execute(*command, client,owner, book);
         }
     }
 }

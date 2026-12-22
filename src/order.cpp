@@ -1,8 +1,9 @@
 #include "order.hpp"
 
 
-Order::Order(const OrderType type, const Quantity quantity, const Price price)
-    : _type(type)
+Order::Order(const ClientId owner, const OrderType type, const Quantity quantity, const Price price)
+    : _owner(owner)
+      , _type(type)
       , _quantity(quantity)
       , _price(price) {
     _id = -1;
@@ -19,6 +20,10 @@ Order::Order(const OrderType type, const Quantity quantity, const Price price)
 
 [[nodiscard]] auto Order::getId() const -> Id {
     return _id;
+}
+
+auto Order::getOwner() const -> ClientId {
+    return _owner;
 }
 
 [[nodiscard]] auto Order::getQuantity() const -> Quantity {

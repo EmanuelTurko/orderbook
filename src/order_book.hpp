@@ -9,6 +9,7 @@
 #include <vector>
 #include <mutex>
 
+enum class RemoveResult{Removed,NotFound,NotOwner};
 using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
@@ -18,11 +19,13 @@ public:
     }
 
     auto add(Order& incoming) -> Id;
-    auto remove(Id id) -> bool;
+    auto remove(ClientId owner,Id id) -> RemoveResult;
     auto get() const -> std::unordered_map< Id,Order>;
+    auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
     auto trades() const -> std::vector<Trade>;
-    auto find(const Id id) const -> std::optional<Order>;
+    auto find(Id id) const -> std::optional<Order>;
 private:
+    auto remove(Id id) -> bool;
     auto match(Order &incoming) -> void;
     template<OrderType T>
     auto isBetterPrice(Price candidate,Price best) -> bool;

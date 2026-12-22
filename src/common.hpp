@@ -3,6 +3,7 @@
 #include <atomic>
 
 using Id = int;
+using ClientId = int;
 using Price = int;
 using Quantity = int;
 using steady_clock = std::chrono::steady_clock;

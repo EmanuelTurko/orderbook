@@ -1,6 +1,10 @@
 #include "order_book.hpp"
 
 #include <functional>
+#include <ranges>
+#include <utility>
+
+#include "protocol.hpp"
 
 template<>
 auto OrderBook::isBetterPrice<BUY>(Price resting,Price incoming) -> bool {
@@ -48,6 +52,7 @@ auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
     for (auto it = _orderBook.begin(); it != _orderBook.end(); ++it) {
         auto& [id,order] = *it;
         if (order.getType() == T) continue;
+        if (order.getOwner() == incoming.getOwner()) continue;
 
         if (Price price = order.getPrice(); canTrade<T>(price, incoming.getPrice())) {
             if (best == _orderBook.end() || isBetterPrice<T>(price,best->second.getPrice())) best = it;
@@ -113,7 +118,29 @@ auto OrderBook::remove(const Id id) -> bool {
     std::scoped_lock lock(_mtx);
     return _orderBook.erase(id) > 0;
 }
+
+auto OrderBook::remove(const ClientId owner, const Id id) -> RemoveResult {
+    std::scoped_lock lock(_mtx);
+    if (auto it = _orderBook.find(id); it != _orderBook.end()) {
+        if (owner != it->second.getOwner())
+            return RemoveResult::NotOwner;
+        _orderBook.erase(id);
+        return RemoveResult::Removed;
+    }
+    return RemoveResult::NotFound;
+}
+
 auto OrderBook::get() const -> std::unordered_map<Id, Order> {
     std::scoped_lock lock(_mtx);
     return _orderBook;
+}
+auto OrderBook::getOrdersOf(const ClientId owner) const -> std::vector<Order> {
+    std::scoped_lock lock(_mtx);
+    std::vector<Order> orders;
+    for (const auto &order: _orderBook | std::views::filter([&](const auto &pair) {
+        return pair.second.getOwner() == owner;
+    }) | std::views::values) {
+        orders.emplace_back(order);
+    }
+    return orders;
 }

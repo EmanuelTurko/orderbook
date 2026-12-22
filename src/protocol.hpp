@@ -5,14 +5,15 @@
 
 #include "order_book.hpp"
 
-struct NewOrder{OrderType type;Quantity qty;Price price;};
+struct NewOrder{ClientId owner;OrderType type;Quantity qty;Price price;};
 struct View{};
 struct Trades{};
+struct Mine{ClientId owner;};
 struct Cancel {Id id;};
 struct Check {Id id;};
-using Command = std::variant<NewOrder,View,Trades,Cancel,Check>;
+using Command = std::variant<NewOrder,View,Trades,Mine,Cancel,Check>;
 
-auto parseCommand(std::string_view line) -> std::optional<Command>;
+auto parseCommand(ClientId owner,std::string_view line) -> std::optional<Command>;
 auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string;
 auto toOrder(const NewOrder& order) -> Order;
 auto formatOrder(const Order& order) -> std::string;

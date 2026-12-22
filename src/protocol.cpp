@@ -8,7 +8,7 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-    auto parseNewOrder(const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
+    auto parseNewOrder(const ClientId owner,const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
         Price price{};
         Quantity qty{};
         auto pos = sv.find(' ');
@@ -24,11 +24,11 @@ namespace {
             if (!opt) return std::nullopt;
             price = *opt;
         }
-        return NewOrder{.type = type, .qty = qty, .price = price};
+        return NewOrder{.owner = owner,.type = type, .qty = qty, .price = price};
     }
 
 }
-auto parseCommand(std::string_view line) -> std::optional<Command> {
+auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<Command> {
     if (line.empty()) return std::nullopt;
 
     std::string_view rest{};
@@ -39,6 +39,8 @@ auto parseCommand(std::string_view line) -> std::optional<Command> {
         return View{};
     if (sv == "trades")
         return Trades{};
+    if (sv == "mine")
+        return Mine{owner};
     if (sv == "check") {
         if (auto id = parseInt(rest);
             id.has_value()) return Check{*id};
@@ -49,7 +51,7 @@ auto parseCommand(std::string_view line) -> std::optional<Command> {
     }
     if (sv == "buy" || sv == "sell") {
         OrderType type = sv == "buy"? BUY : SELL;
-       return parseNewOrder(type,rest);
+       return parseNewOrder(owner,type,rest);
     }
     return std::nullopt;
 }
@@ -64,7 +66,7 @@ auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::str
     return std::format("FILLED id:{} qty {}\n", id, original);
 }
 auto toOrder(const NewOrder& order) -> Order {
-    return Order{order.type,order.qty,order.price};
+    return Order{order.owner,order.type,order.qty,order.price};
 }
 auto formatOrder(const Order& order) -> std::string {
     return std::format("Id: {}, Type: {}, Quantity: {}, Price: {}.\n",
