@@ -72,7 +72,7 @@ auto toOrder(const NewOrder& order) -> Order {
     return Order{order.owner,order.type,order.qty,order.price};
 }
 auto formatOrder(const Order& order) -> std::string {
-    return std::format("Id: {}, Type: {}, Quantity: {}, Price: {}.\n",
+    return std::format("ORDER id={} side={} qty={} price={}\n",
         std::to_string(order.getId()),
         order.getTypeString(),
         std::to_string(order.getQuantity()),
@@ -84,10 +84,8 @@ auto formatTrade(const Trade& trade) -> std::string {
         std::chrono::zoned_time{std::chrono::current_zone(),
             std::chrono::floor<std::chrono::seconds>(trade.time)});
 
-    return std::format("{}, buyId: {}, sellId: {}, Quantity: {}, Price: {}.\n",
+    return std::format("TRADE time={} qty={} price={}\n",
         time,
-         std::to_string(trade.buyId),
-         std::to_string(trade.sellId),
          std::to_string(trade.qty),
          std::to_string(trade.price));
 }

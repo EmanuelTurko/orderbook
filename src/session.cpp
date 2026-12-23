@@ -4,8 +4,9 @@
 #include <sys/socket.h>
 
 constexpr std::size_t BUFFER_SIZE =  64;
-auto sendAll(FileDescriptor& to, std::string_view msg)-> bool {
+auto sendAll(FileDescriptor& to, std::string msg,bool endReply)-> bool {
     size_t sent{};
+    if (endReply) msg.append("END\n");
     while (sent < msg.size()) {
         auto bytes = ::send(to.get(),msg.data() + sent,msg.size()-sent,MSG_NOSIGNAL);
         if (bytes < 0) return false;
@@ -42,9 +43,9 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
             sendAll(client, "NO ORDERS\n");
         }
         auto operator()(const Trades&) const ->void {
-            if (const auto trades = book.getTradesOf(self); !trades.empty()) {
+            if (const auto trades = book.trades(); !trades.empty()) {
                 for (const auto& t: trades)
-                    sendAll(client, formatTrade(t));
+                    sendAll(client, formatTrade(t),true);
                 return;
             }
             sendAll(client,"NO TRADES\n");
@@ -52,7 +53,7 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
         auto operator()(const Mine&) const -> void {
             if (const auto& orders = book.getOrdersOf(self); !orders.empty()) {
                 for (const auto& o : orders) {
-                sendAll(client,formatOrder(o));
+                sendAll(client,formatOrder(o),true);
                 }
                 return;
             }
@@ -63,7 +64,7 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
                 sendAll(client,formatOrder(*order));
                 return;
             }
-            sendAll(client,"ERR unknown id\n");
+            sendAll(client,errorCodeStr(ErrorCode::NOT_OWNER));
         }
 
         auto operator()(const Cancel &cmd) const -> void {
@@ -108,7 +109,7 @@ auto handleClient(FileDescriptor client,const ClientId owner, OrderBook& book) -
     }
 }
 
-auto errorCodeStr(ErrorCode ec) -> std::string_view {
+auto errorCodeStr(ErrorCode ec) -> std::string {
     switch (ec) {
         case ErrorCode::INVALID_COMMAND:
             return "ERR INVALID_COMMAND\n";
