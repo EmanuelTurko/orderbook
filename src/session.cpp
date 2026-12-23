@@ -61,10 +61,15 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
         }
         auto operator()(const Check& cmd) const -> void {
             if (auto order = book.find(cmd.id); order.has_value()) {
-                sendAll(client,formatOrder(*order));
+                if (order->getOwner() == self) {
+                    sendAll(client,formatOrder(*order));
+                    return;
+                }
+                sendAll(client,errorCodeStr(ErrorCode::NOT_OWNER));
                 return;
             }
-            sendAll(client,errorCodeStr(ErrorCode::NOT_OWNER));
+            sendAll(client,errorCodeStr(ErrorCode::NOT_FOUND));
+
         }
 
         auto operator()(const Cancel &cmd) const -> void {
@@ -81,7 +86,11 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
             }
         }
         auto operator()(const History&) const -> void {
-            assert(false);
+            if (const auto history = book.getHistoryOf(self); !history.empty()) {
+                for (const auto& h : history)
+                    sendAll(client,formatHistory(self,h));
+            }
+            sendAll(client,"",true);
         }
 
     };

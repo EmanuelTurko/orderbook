@@ -17,4 +17,11 @@ struct Trade {
     Id sellId;
     Quantity qty;
     Price price;
+
+    [[nodiscard]] auto getLocalTime() const -> std::string{
+        return std::format("{:%H:%M:%S}",
+        std::chrono::zoned_time{std::chrono::current_zone(),
+            std::chrono::floor<std::chrono::seconds>(time)});
+    }
 };
+using History = Trade;

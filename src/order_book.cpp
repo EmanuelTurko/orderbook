@@ -101,7 +101,7 @@ auto OrderBook::trades() const -> std::vector<Trade> {
     return _trades;
 }
 
-auto OrderBook::getTradesOf(ClientId owner) const -> std::vector<Trade> {
+auto OrderBook::getHistoryOf(ClientId owner) const -> std::vector<History> {
 
     std::vector<Trade> trades;
     std::scoped_lock lock(_mtx);

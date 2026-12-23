@@ -81,12 +81,18 @@ auto formatOrder(const Order& order) -> std::string {
 
 }
 auto formatTrade(const Trade& trade) -> std::string {
-    auto time = std::format("{:%H:%M:%S}",
-        std::chrono::zoned_time{std::chrono::current_zone(),
-            std::chrono::floor<std::chrono::seconds>(trade.time)});
-
     return std::format("TRADE time={} qty={} price={}\n",
-        time,
+        trade.getLocalTime(),
          std::to_string(trade.qty),
          std::to_string(trade.price));
+}
+
+auto formatHistory(ClientId owner,const History &history) -> std::string {
+    auto isBuyer = history.buyer == owner;
+    return std::format("{} id={} qty={} price={} time={}\n",
+        isBuyer? "BOUGHT" : "SOLD",
+        isBuyer? history.buyId : history.sellId,
+        history.qty,
+        history.price,
+        history.getLocalTime());
 }
