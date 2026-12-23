@@ -138,14 +138,33 @@ auto OrderBook::remove(const Id id) -> bool {
 }
 
 auto OrderBook::remove(const ClientId owner, const Id id) -> RemoveResult {
-    std::scoped_lock lock(_mtx);
     if (auto it = _orderBook.find(id); it != _orderBook.end()) {
+        std::scoped_lock lock(_mtx);
         if (owner != it->second.getOwner())
             return RemoveResult::NotOwner;
-        _orderBook.erase(id);
+        _orderBook.erase(it);
         return RemoveResult::Removed;
     }
-    return RemoveResult::NotFound;
+    return ::RemoveResult::NotFound;
+}
+
+auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
+    RemoveResult status{};
+    std::optional<Quantity> qty{};
+
+    if (auto it = _orderBook.find(id); it == _orderBook.end())
+        status = RemoveResult::NotFound;
+    else {
+        std::scoped_lock lock(_mtx);
+        if (owner == it->second.getOwner()) {
+            qty = it->second.getQuantity();
+            _orderBook.erase(it);
+            status = RemoveResult::Removed;
+        }
+        else status = RemoveResult::NotOwner;
+    }
+    return {status,qty};
+
 }
 
 auto OrderBook::get() const -> std::unordered_map<Id, Order> {

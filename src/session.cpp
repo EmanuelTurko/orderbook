@@ -67,16 +67,20 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
         }
 
         auto operator()(const Cancel &cmd) const -> void {
-            switch (book.remove(self, cmd.id)) {
+            switch (auto result = book.cancel(self, cmd.id); result.status) {
                 case RemoveResult::Removed:
-                    sendAll(client, "OK Order removed successfully\n");
+                    assert(result.qty);
+                    sendAll(client, std::format("CANCELLED id={} qty={}\n",cmd.id,*result.qty));
                     return;
                 case RemoveResult::NotOwner:
-                    sendAll(client, "ERR Order does not belong to caller\n");
+                    sendAll(client, errorCodeStr(ErrorCode::NOT_OWNER));
                     return;
                 case RemoveResult::NotFound:
-                    sendAll(client, "ERR NOT FOUND\n");
+                    sendAll(client, errorCodeStr(ErrorCode::NOT_FOUND));
             }
+        }
+        auto operator()(const History&) const -> void {
+            assert(false);
         }
 
     };
@@ -102,4 +106,16 @@ auto handleClient(FileDescriptor client,const ClientId owner, OrderBook& book) -
             execute(*command, client,owner, book);
         }
     }
+}
+
+auto errorCodeStr(ErrorCode ec) -> std::string_view {
+    switch (ec) {
+        case ErrorCode::INVALID_COMMAND:
+            return "ERR INVALID_COMMAND\n";
+        case ErrorCode::NOT_FOUND:
+            return "ERR NOT_FOUND\n";
+        case ErrorCode::NOT_OWNER:
+            return "ERR NOT_OWNER\n";
+    }
+    return{};
 }

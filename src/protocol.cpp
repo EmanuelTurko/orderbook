@@ -41,6 +41,8 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
         return Trades{};
     if (sv == "mine")
         return Mine{};
+    if (sv == "history")
+        return History{};
     if (sv == "check") {
         if (auto id = parseInt(rest);
             id.has_value()) return Check{*id};
@@ -49,6 +51,7 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
         if (auto id = parseInt(rest);
             id.has_value()) return Cancel{*id};
     }
+
     if (sv == "buy" || sv == "sell") {
         OrderType type = sv == "buy"? BUY : SELL;
        return parseNewOrder(owner,type,rest);

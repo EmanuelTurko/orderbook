@@ -11,7 +11,8 @@ struct Trades{};
 struct Mine{};
 struct Cancel {Id id;};
 struct Check {Id id;};
-using Command = std::variant<NewOrder,View,Trades,Mine,Cancel,Check>;
+struct History{};
+using Command = std::variant<NewOrder,View,Trades,Mine,Cancel,Check,History>;
 
 auto parseCommand(ClientId owner,std::string_view line) -> std::optional<Command>;
 auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string;

@@ -10,6 +10,7 @@
 #include <mutex>
 
 enum class RemoveResult{Removed,NotFound,NotOwner};
+struct CancelResult{RemoveResult status; std::optional<Quantity> qty;};
 using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
@@ -20,6 +21,7 @@ public:
 
     auto add(Order& incoming) -> Id;
     auto remove(ClientId owner,Id id) -> RemoveResult;
+    auto cancel(ClientId owner,Id id) -> CancelResult;
     auto get() const -> std::unordered_map< Id,Order>;
     auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
     auto trades() const -> std::vector<Trade>;
