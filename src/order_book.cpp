@@ -3,6 +3,7 @@
 #include <functional>
 #include <ranges>
 #include <utility>
+#include <map>
 
 #include "protocol.hpp"
 
@@ -119,6 +120,30 @@ auto OrderBook::find(const Id id) const -> std::optional<Order> {
         return it->second;
     }
     return std::nullopt;
+}
+
+auto OrderBook::depth() const -> Depth {
+    std::scoped_lock lock(_mtx);
+
+    std::map<Price,Level> asks;
+    std::map<Price,Level> bids;
+    for (const auto& o : _orderBook | std::views::values) {
+        auto price = o.getPrice();
+        auto qty = o.getQuantity();
+        if (o.getType() == BUY) {
+            if (!bids.contains(price))
+                bids[price] = Level{price, 0, 0};
+            bids[price].qty += qty;
+            bids[price].orders += 1;
+        }
+        else {
+            if (!asks.contains(price))
+                asks[price] = Level{price,0,0};
+            asks[price].qty += qty;
+            asks[price].orders += 1;
+        }
+
+    }
 }
 
 auto OrderBook::add(Order &incoming) -> Id {

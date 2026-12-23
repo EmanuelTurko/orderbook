@@ -11,6 +11,8 @@
 
 enum class RemoveResult{Removed,NotFound,NotOwner};
 struct CancelResult{RemoveResult status; std::optional<Quantity> qty;};
+struct Level{ Price price; Quantity qty; int orders;};
+struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
 using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
@@ -27,6 +29,7 @@ public:
     auto trades() const -> std::vector<Trade>;
     auto getHistoryOf(ClientId owner) const -> std::vector<History>;
     auto find(Id id) const -> std::optional<Order>;
+    auto depth() const -> Depth;
 private:
     auto remove(Id id) -> bool;
     auto match(Order &incoming) -> void;
