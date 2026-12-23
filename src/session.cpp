@@ -43,7 +43,7 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
         }
         auto operator()(const Trades&) const ->void {
             if (const auto trades = book.getTradesOf(self); !trades.empty()) {
-                for (const auto t: trades)
+                for (const auto& t: trades)
                     sendAll(client, formatTrade(t));
                 return;
             }

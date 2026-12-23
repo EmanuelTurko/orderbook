@@ -104,7 +104,7 @@ auto OrderBook::trades() const -> std::vector<Trade> {
 auto OrderBook::getTradesOf(ClientId owner) const -> std::vector<Trade> {
 
     std::vector<Trade> trades;
-
+    std::scoped_lock lock(_mtx);
     for (const auto& trade : _trades | std::views::filter([&](const auto &t) {
         return t.seller == owner || t.buyer == owner;
     }))
