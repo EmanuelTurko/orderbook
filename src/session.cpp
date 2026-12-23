@@ -37,26 +37,22 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
         }
 
         auto operator()(const View &) const -> void {
-            if (auto b = book.get(); !b.empty()) {
-                for (const auto &o: b | std::views::values)
+            for (auto orders = book.get();
+                const auto &o: orders | std::views::values)
                     sendAll(client, formatOrder(o));
-            }
             sendAll(client, "END\n");
         }
 
         auto operator()(const Trades &) const -> void {
-            if (const auto trades = book.trades(); !trades.empty()) {
-                for (const auto &t: trades)
-                    sendAll(client, formatTrade(t));
-            }
+            for (const auto trades = book.trades(); const auto &t: trades)
+                sendAll(client, formatTrade(t));
             sendAll(client, "END\n");
         }
 
         auto operator()(const Mine &) const -> void {
-            if (const auto &orders = book.getOrdersOf(self); !orders.empty()) {
-                for (const auto &o: orders)
-                    sendAll(client, formatOrder(o));
-            }
+            for (const auto orders = book.getOrdersOf(self);
+                 const auto &o: orders)
+                sendAll(client, formatOrder(o));
             sendAll(client, "END\n");
         }
 
@@ -86,7 +82,7 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
             }
         }
 
-        auto operator()(const History &) const -> void {
+        auto operator()(const Histories &) const -> void {
             if (const auto history = book.getHistoryOf(self); !history.empty()) {
                 for (const auto &h: history)
                     sendAll(client, formatHistory(self, h));

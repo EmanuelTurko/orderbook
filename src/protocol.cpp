@@ -42,7 +42,7 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     if (sv == "mine")
         return Mine{};
     if (sv == "history")
-        return History{};
+        return Histories{};
     if (sv == "check") {
         if (auto id = parseInt(rest);
             id.has_value()) return Check{*id};
