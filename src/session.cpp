@@ -91,7 +91,7 @@ auto execute(Command& command,FileDescriptor& client,ClientId self,OrderBook& bo
 
 auto handleClient(FileDescriptor client,const ClientId owner, OrderBook& book) -> void {
 
-    sendAll(client,std::format("Welcome {}\n",owner));
+    sendAll(client,std::format("WELCOME client={}\n",owner));
     LineBuffer lb{};
     std::string str(BUFFER_SIZE,'\0');
     while (true) {
@@ -101,7 +101,7 @@ auto handleClient(FileDescriptor client,const ClientId owner, OrderBook& book) -
         while (auto line = lb.nextLine()) {
             auto command = parseCommand(owner,*line);
             if (!command.has_value()) {
-                sendAll(client,"ERR invalid command\n");
+                sendAll(client,errorCodeStr(ErrorCode::INVALID_COMMAND));
                 continue;
             }
             execute(*command, client,owner, book);

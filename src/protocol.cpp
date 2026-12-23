@@ -62,11 +62,12 @@ auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::str
     if (auto order = book.find(id); order.has_value()) {
         auto qty = order->getQuantity();
         auto price = order->getPrice();
+        auto type = order->getTypeString();
         if (qty == original)
-            return std::format("ACK id:{} placed {}|{} successfully\n", id,qty,price);
-        return std::format("PARTIAL id:{} filled {} resting {}|{}\n", id, original - qty, qty,price);
+            return std::format("ACK id={} side={} qty={} price={}\n", id,type,qty,price);
+        return std::format("PARTIAL id={} filled={} resting={} price={}\n", id, original - qty, qty,price);
     }
-    return std::format("FILLED id:{} qty {}\n", id, original);
+    return std::format("FILLED id={} qty={} avg=\n", id, original,original); //TODO avg
 }
 auto toOrder(const NewOrder& order) -> Order {
     return Order{order.owner,order.type,order.qty,order.price};
