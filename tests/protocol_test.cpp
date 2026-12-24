@@ -127,9 +127,9 @@ TEST(LineBuffer, EmptyLine) {
 // ---------- describeResult ----------
 
 namespace {
-    auto place(OrderBook& book, OrderType type, Quantity qty, Price price) -> Id {
-        Order order{type == BUY ? 1 : 2, type, qty, price};   // different clients
-
+    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+        if (owner == -1) owner = type == BUY ? 1 : 2;   // different clients by default
+        Order order{owner, type, qty, price};
         return book.add(order);
     }
 }
@@ -137,9 +137,16 @@ namespace {
 TEST(DescribeResult, AckWhenNothingTraded) {
     OrderBook book;
     auto id = place(book, SELL, 5, 10);
-    auto reply = describeResult(book, id, 5);
-    EXPECT_TRUE(reply.starts_with("ACK")) << reply;
-    EXPECT_TRUE(reply.ends_with("\n"));
+    EXPECT_EQ(describeResult(book, id, 5),
+              std::format("ACK id={} side=SELL qty=5 price=10\n", id));
+}
+
+TEST(DescribeResult, PartialWhenSomeTraded) {
+    OrderBook book;
+    place(book, SELL, 3, 10);
+    auto id = place(book, BUY, 10, 10);
+    EXPECT_EQ(describeResult(book, id, 10),
+              std::format("PARTIAL id={} filled=3 resting=7 price=10\n", id));
 }
 
 TEST(DescribeResult, FilledWhenFullyTraded) {
@@ -147,15 +154,66 @@ TEST(DescribeResult, FilledWhenFullyTraded) {
     place(book, SELL, 5, 10);
     auto id = place(book, BUY, 2, 10);
     auto reply = describeResult(book, id, 2);
-    EXPECT_TRUE(reply.starts_with("FILLED")) << reply;
+    // avg= is still a TODO, so only the stable prefix is pinned
+    EXPECT_TRUE(reply.starts_with(std::format("FILLED id={} qty=2", id))) << reply;
+    EXPECT_TRUE(reply.ends_with("\n"));
 }
 
-TEST(DescribeResult, PartialWhenSomeTraded) {
+// ---------- formatters ----------
+
+TEST(FormatOrder, KeyValueShape) {
     OrderBook book;
-    place(book, SELL, 3, 10);
-    auto id = place(book, BUY, 10, 10);
-    auto reply = describeResult(book, id, 10);
-    EXPECT_TRUE(reply.starts_with("PARTIAL")) << reply;
-    EXPECT_NE(reply.find("filled 3"), std::string::npos) << reply;
-    EXPECT_NE(reply.find("resting 7"), std::string::npos) << reply;
+    auto id = place(book, BUY, 4, 99);
+    auto order = book.find(id);
+    ASSERT_TRUE(order.has_value());
+    EXPECT_EQ(formatOrder(*order), std::format("ORDER id={} side=BUY qty=4 price=99\n", id));
+}
+
+namespace {
+    auto makeTrade() -> Trade {
+        return Trade{.time = system_clock::now(), .buyer = 1, .buyId = 10,
+                     .seller = 2, .sellId = 20, .qty = 5, .price = 100};
+    }
+}
+
+TEST(FormatTrade, IsAnonymous) {
+    auto t = makeTrade();
+    auto line = formatTrade(t);
+    EXPECT_EQ(line, std::format("TRADE time={} qty=5 price=100\n", t.getLocalTime()));
+    EXPECT_EQ(line.find("id="), std::string::npos) << "public tape leaks an id: " << line;
+}
+
+TEST(FormatTrade, TimeIsHHMMSS) {
+    auto time = makeTrade().getLocalTime();
+    ASSERT_EQ(time.size(), 8u) << time;
+    EXPECT_EQ(time[2], ':');
+    EXPECT_EQ(time[5], ':');
+}
+
+TEST(FormatHistory, BuyerSeesBoughtWithBuyId) {
+    auto t = makeTrade();
+    EXPECT_EQ(formatHistory(1, t),
+              std::format("BOUGHT id=10 qty=5 price=100 time={}\n", t.getLocalTime()));
+}
+
+TEST(FormatHistory, SellerSeesSoldWithSellId) {
+    auto t = makeTrade();
+    EXPECT_EQ(formatHistory(2, t),
+              std::format("SOLD id=20 qty=5 price=100 time={}\n", t.getLocalTime()));
+}
+
+TEST(ParseCommand, History) {
+    auto cmd = parseCommand(0, "history");
+    ASSERT_TRUE(cmd.has_value());
+    EXPECT_TRUE(std::holds_alternative<Histories>(*cmd));
+}
+
+// ---------- formatLevel ----------
+
+TEST(FormatLevel, BuySideIsBid) {
+    EXPECT_EQ(formatLevel(BUY, Level{100, 16, 2}), "BID price=100 qty=16 orders=2\n");
+}
+
+TEST(FormatLevel, SellSideIsAsk) {
+    EXPECT_EQ(formatLevel(SELL, Level{110, 10, 1}), "ASK price=110 qty=10 orders=1\n");
 }
