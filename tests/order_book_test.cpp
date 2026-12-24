@@ -197,3 +197,120 @@ TEST(OrderBook, FindReturnsCopyOrNothing) {
     EXPECT_EQ(found->getQuantity(), 5);
     EXPECT_FALSE(book.find(id + 100).has_value());
 }
+
+// ---------- cancel ----------
+
+TEST(OrderBook, CancelReturnsRemainingQty) {
+    OrderBook book;
+    place(book, BUY, 3, 10);                    // client 1
+    auto id = place(book, SELL, 10, 10);        // client 2, 3 traded, 7 resting
+    auto r = book.cancel(2, id);
+    EXPECT_EQ(r.status, RemoveResult::Removed);
+    ASSERT_TRUE(r.qty.has_value());
+    EXPECT_EQ(*r.qty, 7);
+    EXPECT_FALSE(book.find(id).has_value());
+}
+
+TEST(OrderBook, CancelSomeoneElsesKeepsOrder) {
+    OrderBook book;
+    auto id = place(book, BUY, 5, 10, 7);
+    auto r = book.cancel(8, id);
+    EXPECT_EQ(r.status, RemoveResult::NotOwner);
+    EXPECT_FALSE(r.qty.has_value());
+    EXPECT_TRUE(book.find(id).has_value());
+}
+
+TEST(OrderBook, CancelMissing) {
+    OrderBook book;
+    auto r = book.cancel(0, 12345);
+    EXPECT_EQ(r.status, RemoveResult::NotFound);
+    EXPECT_FALSE(r.qty.has_value());
+}
+
+// ---------- history ----------
+
+TEST(OrderBook, HistoryHasOnlyMyTradesInOrder) {
+    OrderBook book;
+    place(book, SELL, 5, 100, 1);   // client 1 sells
+    place(book, BUY, 5, 100, 2);    // client 2 buys -> trade 1 (1 sold, 2 bought)
+    place(book, BUY, 3, 90, 1);     // client 1 buys
+    place(book, SELL, 3, 90, 3);    // client 3 sells -> trade 2 (1 bought, 3 sold)
+
+    auto h1 = book.getHistoryOf(1);
+    ASSERT_EQ(h1.size(), 2u);
+    EXPECT_EQ(h1[0].seller, 1);
+    EXPECT_EQ(h1[1].buyer, 1);
+
+    auto h2 = book.getHistoryOf(2);
+    ASSERT_EQ(h2.size(), 1u);
+    EXPECT_EQ(h2[0].buyer, 2);
+
+    EXPECT_TRUE(book.getHistoryOf(99).empty());
+}
+
+// ---------- depth ----------
+
+namespace {
+    auto expectLevel(const Level& l, Price price, Quantity qty, int orders) -> void {
+        EXPECT_EQ(l.price, price);
+        EXPECT_EQ(l.qty, qty);
+        EXPECT_EQ(l.orders, orders);
+    }
+}
+
+TEST(Depth, EmptyBook) {
+    OrderBook book;
+    auto d = book.depth();
+    EXPECT_TRUE(d.asks.empty());
+    EXPECT_TRUE(d.bids.empty());
+}
+
+TEST(Depth, MergesSamePriceAndSortsHighestFirst) {
+    OrderBook book;
+    place(book, BUY, 5, 100);
+    place(book, BUY, 11, 100);
+    place(book, BUY, 2, 101);
+    place(book, BUY, 5, 102);
+    place(book, SELL, 10, 110);
+    place(book, SELL, 4, 112);
+    place(book, SELL, 1, 110);
+
+    auto d = book.depth();
+    ASSERT_EQ(d.asks.size(), 2u);
+    expectLevel(d.asks[0], 112, 4, 1);
+    expectLevel(d.asks[1], 110, 11, 2);   // best ask is last
+
+    ASSERT_EQ(d.bids.size(), 3u);
+    expectLevel(d.bids[0], 102, 5, 1);    // best bid is first
+    expectLevel(d.bids[1], 101, 2, 1);
+    expectLevel(d.bids[2], 100, 16, 2);
+}
+
+TEST(Depth, OneSidedBook) {
+    OrderBook book;
+    place(book, SELL, 3, 50);
+    auto d = book.depth();
+    ASSERT_EQ(d.asks.size(), 1u);
+    EXPECT_TRUE(d.bids.empty());
+}
+
+TEST(Depth, ShowsRestingQtyAfterPartialFill) {
+    OrderBook book;
+    place(book, SELL, 10, 100);
+    place(book, BUY, 4, 100);             // eats 4 of the 10
+    auto d = book.depth();
+    ASSERT_EQ(d.asks.size(), 1u);
+    expectLevel(d.asks[0], 100, 6, 1);
+    EXPECT_TRUE(d.bids.empty());
+}
+
+TEST(Depth, FilledAndCancelledOrdersDisappear) {
+    OrderBook book;
+    place(book, SELL, 5, 100);
+    place(book, BUY, 5, 100);             // both fully filled
+    auto id = place(book, BUY, 3, 90, 7);
+    book.cancel(7, id);
+    auto d = book.depth();
+    EXPECT_TRUE(d.asks.empty());
+    EXPECT_TRUE(d.bids.empty());
+}
