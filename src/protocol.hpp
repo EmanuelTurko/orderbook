@@ -20,3 +20,4 @@ auto toOrder(const NewOrder& order) -> Order;
 auto formatOrder(const Order& order) -> std::string;
 auto formatTrade(const Trade& trade) -> std::string;
 auto formatHistory(ClientId owner,const History& history) -> std::string;
+auto formatLevel(OrderType type,const Level& level) -> std::string;

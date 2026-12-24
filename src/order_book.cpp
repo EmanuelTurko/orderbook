@@ -124,26 +124,26 @@ auto OrderBook::find(const Id id) const -> std::optional<Order> {
 
 auto OrderBook::depth() const -> Depth {
     std::scoped_lock lock(_mtx);
+    Depth d;
 
     std::map<Price,Level> asks;
     std::map<Price,Level> bids;
     for (const auto& o : _orderBook | std::views::values) {
         auto price = o.getPrice();
         auto qty = o.getQuantity();
-        if (o.getType() == BUY) {
-            if (!bids.contains(price))
-                bids[price] = Level{price, 0, 0};
-            bids[price].qty += qty;
-            bids[price].orders += 1;
-        }
-        else {
-            if (!asks.contains(price))
-                asks[price] = Level{price,0,0};
-            asks[price].qty += qty;
-            asks[price].orders += 1;
-        }
-
+        auto& m = o.getType() == BUY? bids:asks;
+        if (!m.contains(price))
+            m[price] = Level{price,0,0};
+        m[price].qty += qty;
+        m[price].orders +=1;
     }
+
+    for (const auto& ask : asks | std::views::reverse | std::views::values)
+        d.asks.emplace_back(ask);
+    for (const auto& bid : bids | std::views::reverse | std::views::values)
+        d.bids.emplace_back(bid);
+
+    return d;
 }
 
 auto OrderBook::add(Order &incoming) -> Id {

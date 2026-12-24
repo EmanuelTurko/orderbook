@@ -96,3 +96,11 @@ auto formatHistory(ClientId owner,const History &history) -> std::string {
         history.price,
         history.getLocalTime());
 }
+
+auto formatLevel(const OrderType type, const Level &level) -> std::string {
+    return std::format("{} price={} qty={} orders={}\n",
+        type == BUY? "BID" : "ASK",
+        std::to_string(level.price),
+        std::to_string(level.qty),
+        std::to_string(level.orders));
+}

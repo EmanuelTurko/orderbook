@@ -37,9 +37,14 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
         }
 
         auto operator()(const View &) const -> void {
-            for (auto orders = book.get();
-                const auto &o: orders | std::views::values)
-                    sendAll(client, formatOrder(o));
+            sendAll(client, "BOOK\n");
+            auto [asks,bids] = book.depth();
+            for (const auto &ask: asks)
+                sendAll(client, formatLevel(SELL,ask));
+            if (!asks.empty() && !bids.empty())
+                sendAll(client, std::format("SPREAD {}\n", asks.back().price - bids.front().price));
+            for (const auto &bid: bids)
+                sendAll(client, formatLevel(BUY,bid));
             sendAll(client, "END\n");
         }
 
