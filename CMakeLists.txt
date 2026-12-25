@@ -1,15 +1,20 @@
 cmake_minimum_required(VERSION 3.25)
-project(ob CXX)
+project(OB CXX)
 set(CMAKE_CXX_STANDARD 20)
+option(OB_TSAN "Build with ThreadSanitizer" OFF)
+if(OB_TSAN)
+    add_compile_options(-fsanitize=thread -g -O1)
+    add_link_options(-fsanitize=thread)
+endif()
 find_package(Boost 1.81 REQUIRED CONFIG COMPONENTS headers)
 
-add_library(ob_core src/order_book.cpp src/order.cpp src/protocol.cpp src/session.cpp)
-target_include_directories(ob_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_options(ob_core PRIVATE -Wall -Wextra -Wshadow)
+add_library(OB_CORE src/order_book.cpp src/order.cpp src/protocol.cpp src/session.cpp)
+target_include_directories(OB_CORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(OB_CORE PRIVATE -Wall -Wextra -Wshadow)
 
-add_executable(ob src/main.cpp)
-target_link_libraries(ob PRIVATE ob_core)
-target_compile_options(ob PRIVATE -Wall -Wextra -Wshadow)
+add_executable(OB src/main.cpp)
+target_link_libraries(OB PRIVATE ob_core)
+target_compile_options(OB PRIVATE -Wall -Wextra -Wshadow)
 
 include(FetchContent)
 FetchContent_Declare(googletest
@@ -17,7 +22,7 @@ FetchContent_Declare(googletest
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(ob_tests tests/order_book_test.cpp tests/protocol_test.cpp)
-target_link_libraries(ob_tests PRIVATE ob_core GTest::gtest_main)
+add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp)
+target_link_libraries(OB_TESTS PRIVATE ob_core GTest::gtest_main)
 include(GoogleTest)
-gtest_discover_tests(ob_tests)
+gtest_discover_tests(OB_TESTS)
