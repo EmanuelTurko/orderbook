@@ -176,11 +176,11 @@ auto OrderBook::remove(const ClientId owner, const Id id) -> RemoveResult {
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
     RemoveResult status{};
     std::optional<Quantity> qty{};
+    std::scoped_lock lock(_mtx);
 
     if (auto it = _orderBook.find(id); it == _orderBook.end())
         status = RemoveResult::NotFound;
     else {
-        std::scoped_lock lock(_mtx);
         if (owner == it->second.getOwner()) {
             qty = it->second.getQuantity();
             _orderBook.erase(it);

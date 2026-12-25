@@ -13,7 +13,7 @@ target_include_directories(OB_CORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(OB_CORE PRIVATE -Wall -Wextra -Wshadow)
 
 add_executable(OB src/main.cpp)
-target_link_libraries(OB PRIVATE ob_core)
+target_link_libraries(OB PRIVATE OB_CORE)
 target_compile_options(OB PRIVATE -Wall -Wextra -Wshadow)
 
 include(FetchContent)
@@ -22,7 +22,7 @@ FetchContent_Declare(googletest
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp)
-target_link_libraries(OB_TESTS PRIVATE ob_core GTest::gtest_main)
+add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp tests/stress_test.cpp)
+target_link_libraries(OB_TESTS PRIVATE OB_CORE GTest::gtest_main)
 include(GoogleTest)
-gtest_discover_tests(OB_TESTS)
+gtest_discover_tests(OB_TESTS DISCOVERY_MODE PRE_TEST)
