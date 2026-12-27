@@ -26,3 +26,8 @@ add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp tests/
 target_link_libraries(OB_TESTS PRIVATE OB_CORE GTest::gtest_main)
 include(GoogleTest)
 gtest_discover_tests(OB_TESTS DISCOVERY_MODE PRE_TEST)
+
+
+add_executable(OB_BENCH benchmark/benchmark.cpp)
+target_link_libraries(OB_BENCH PRIVATE OB_CORE)
+target_compile_options(OB_BENCH PRIVATE -Wall -Wextra -Wshadow)
