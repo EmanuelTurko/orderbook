@@ -157,22 +157,6 @@ auto OrderBook::add(Order &incoming) -> Id {
     }
     return id;
 }
-auto OrderBook::remove(const Id id) -> bool {
-    std::scoped_lock lock(_mtx);
-    return _orderBook.erase(id) > 0;
-}
-
-auto OrderBook::remove(const ClientId owner, const Id id) -> RemoveResult {
-    if (auto it = _orderBook.find(id); it != _orderBook.end()) {
-        std::scoped_lock lock(_mtx);
-        if (owner != it->second.getOwner())
-            return RemoveResult::NotOwner;
-        _orderBook.erase(it);
-        return RemoveResult::Removed;
-    }
-    return ::RemoveResult::NotFound;
-}
-
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
     RemoveResult status{};
     std::optional<Quantity> qty{};

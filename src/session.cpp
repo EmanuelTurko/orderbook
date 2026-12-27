@@ -32,6 +32,10 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
 
         auto operator()(const NewOrder &cmd) const -> void {
             auto o = toOrder(cmd);
+            if (o.getPrice() <= 0 || o.getQuantity() <= 0) {
+                sendAll(client,errorCodeStr(ErrorCode::INVALID_COMMAND));
+                return;
+            }
             auto id = book.add(o);
             sendAll(client, describeResult(book, id, cmd.qty));
         }

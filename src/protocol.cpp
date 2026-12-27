@@ -74,17 +74,17 @@ auto toOrder(const NewOrder& order) -> Order {
 }
 auto formatOrder(const Order& order) -> std::string {
     return std::format("ORDER id={} side={} qty={} price={}\n",
-        std::to_string(order.getId()),
+        order.getId(),
         order.getTypeString(),
-        std::to_string(order.getQuantity()),
-        std::to_string(order.getPrice()));
+        order.getQuantity(),
+        order.getPrice());
 
 }
 auto formatTrade(const Trade& trade) -> std::string {
     return std::format("TRADE time={} qty={} price={}\n",
         trade.getLocalTime(),
-         std::to_string(trade.qty),
-         std::to_string(trade.price));
+         trade.qty,
+         trade.price);
 }
 
 auto formatHistory(ClientId owner,const History &history) -> std::string {
@@ -100,7 +100,7 @@ auto formatHistory(ClientId owner,const History &history) -> std::string {
 auto formatLevel(const OrderType type, const Level &level) -> std::string {
     return std::format("{} price={} qty={} orders={}\n",
         type == BUY? "BID" : "ASK",
-        std::to_string(level.price),
-        std::to_string(level.qty),
-        std::to_string(level.orders));
+        level.price,
+        level.qty,
+        level.orders);
 }

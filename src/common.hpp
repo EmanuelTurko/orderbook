@@ -1,6 +1,8 @@
 #pragma once
 #include <chrono>
 #include <atomic>
+#include <format>
+#include <string>
 
 using Id = int;
 using ClientId = int;

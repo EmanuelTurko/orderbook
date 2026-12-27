@@ -17,12 +17,8 @@ using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
     OrderBook() = default;
-    explicit OrderBook(Order &incoming) {
-        add(incoming);
-    }
 
     auto add(Order& incoming) -> Id;
-    auto remove(ClientId owner,Id id) -> RemoveResult;
     auto cancel(ClientId owner,Id id) -> CancelResult;
     auto get() const -> std::unordered_map< Id,Order>;
     auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
@@ -31,7 +27,6 @@ public:
     auto find(Id id) const -> std::optional<Order>;
     auto depth() const -> Depth;
 private:
-    auto remove(Id id) -> bool;
     auto match(Order &incoming) -> void;
     template<OrderType T>
     auto isBetterPrice(Price candidate,Price best) -> bool;
