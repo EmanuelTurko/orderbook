@@ -13,12 +13,15 @@ enum class RemoveResult{Removed,NotFound,NotOwner};
 struct CancelResult{RemoveResult status; std::optional<Quantity> qty;};
 struct Level{ Price price; Quantity qty; int orders;};
 struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
+struct TradeResult{Quantity filled; std::int64_t notional;};// Notional -> sum of qty*price
+struct MatchResult{Quantity remaining; TradeResult tr;};
+struct AddResult{Id id; MatchResult mr;};
 using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
     OrderBook() = default;
 
-    auto add(Order& incoming) -> Id;
+    auto add(Order& incoming) -> AddResult;
     auto cancel(ClientId owner,Id id) -> CancelResult;
     auto get() const -> std::unordered_map< Id,Order>;
     auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
@@ -27,7 +30,7 @@ public:
     auto find(Id id) const -> std::optional<Order>;
     auto depth() const -> Depth;
 private:
-    auto match(Order &incoming) -> void;
+    auto match(Order &incoming) -> MatchResult;
     template<OrderType T>
     auto isBetterPrice(Price candidate,Price best) -> bool;
     template<OrderType T>
@@ -35,9 +38,9 @@ private:
     template<OrderType T>
     auto findBestMatch(const Order& incoming) -> Iterator;
     template<OrderType T>
-    auto executeTrade(Order &incoming, Iterator it) -> Quantity;
+    auto executeTrade(Order &incoming, Iterator it) -> TradeResult;
     template<OrderType T>
-    auto match(Order &incoming) -> void;
+    auto match(Order &incoming) -> MatchResult;
     template<OrderType T>
     auto recordTrade(const Order&,const Order&,Quantity qty,Price price) -> void;
 

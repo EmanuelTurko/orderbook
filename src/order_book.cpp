@@ -70,31 +70,36 @@ auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
     return best;
 }
 template<OrderType T>
-auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> Quantity {
+auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> TradeResult {
     assert(it != _orderBook.end());
     auto quantity = std::min(incoming.getQuantity(),it->second.getQuantity());
-
-    recordTrade<T>(incoming,it->second,quantity,it->second.getPrice());
+    auto price = it->second.getPrice();
+    recordTrade<T>(incoming,it->second,quantity,price);
     if (it->second.reduceQuantity(quantity) == 0)
         _orderBook.erase(it);
     incoming.reduceQuantity(quantity);
 
-    return quantity;
+    return {quantity,quantity*price};
 }
 // Keeps trading until the incoming order is filled or nothing crosses anymore
 template<OrderType T>
-auto OrderBook::match(Order& incoming) -> void {
+auto OrderBook::match(Order& incoming) -> MatchResult {
     assert(incoming.getType() == T);
+    MatchResult mr{};
+
     while (incoming.getQuantity() > 0) {
         auto it = findBestMatch<T>(incoming);
         if (it == _orderBook.end()) break;
 
-        executeTrade<T>(incoming,it);
+        auto tr = executeTrade<T>(incoming,it);
+        mr.tr.filled += tr.filled;
+        mr.tr.notional += tr.notional;
     }
+    return mr;
 }
 // Runtime side -> compile-time side dispatch
-auto OrderBook::match(Order& incoming) -> void {
-    incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
+auto OrderBook::match(Order& incoming) -> MatchResult {
+    return incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
 }
 
 auto OrderBook::trades() const -> std::vector<Trade> {
@@ -146,16 +151,17 @@ auto OrderBook::depth() const -> Depth {
     return d;
 }
 
-auto OrderBook::add(Order &incoming) -> Id {
+auto OrderBook::add(Order &incoming) -> AddResult {
 
     std::scoped_lock lock(_mtx);
     auto id = _id.fetch_add(1);
+
     incoming.setId(id);
-    match(incoming);
+    const auto mr = match(incoming);
     if (incoming.getQuantity() != 0) {
         _orderBook.emplace(id,incoming);
     }
-    return id;
+    return {id,mr};
 }
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
     RemoveResult status{};

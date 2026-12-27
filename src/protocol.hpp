@@ -15,7 +15,7 @@ struct Histories{};
 using Command = std::variant<NewOrder,View,Trades,Mine,Cancel,Check,Histories>;
 
 auto parseCommand(ClientId owner,std::string_view line) -> std::optional<Command>;
-auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string;
+auto describeResult(std::string_view type,Price price,const AddResult& ar) -> std::string;
 auto toOrder(const NewOrder& order) -> Order;
 auto formatOrder(const Order& order) -> std::string;
 auto formatTrade(const Trade& trade) -> std::string;

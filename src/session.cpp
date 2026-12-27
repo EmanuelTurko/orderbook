@@ -36,8 +36,8 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
                 sendAll(client,errorCodeStr(ErrorCode::INVALID_COMMAND));
                 return;
             }
-            auto id = book.add(o);
-            sendAll(client, describeResult(book, id, cmd.qty));
+            const auto ar = book.add(o);
+            sendAll(client, describeResult(std::to_string(cmd.type),cmd.price,ar));
         }
 
         auto operator()(const View &) const -> void {

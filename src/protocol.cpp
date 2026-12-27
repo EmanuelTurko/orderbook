@@ -58,16 +58,14 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     }
     return std::nullopt;
 }
-auto describeResult(const OrderBook &book, Id id, Quantity original) -> std::string {
-    if (auto order = book.find(id); order.has_value()) {
-        auto qty = order->getQuantity();
-        auto price = order->getPrice();
-        auto type = order->getTypeString();
-        if (qty == original)
-            return std::format("ACK id={} side={} qty={} price={}\n", id,type,qty,price);
-        return std::format("PARTIAL id={} filled={} resting={} price={}\n", id, original - qty, qty,price);
-    }
-    return std::format("FILLED id={} qty={} avg=\n", id, original,original); //TODO avg
+auto describeResult(std::string_view type,const Price price,const AddResult& ar) -> std::string {
+    const auto filled = ar.mr.tr.filled;
+    const auto remaining = ar.mr.remaining;
+    if (filled == 0)
+        return std::format("ACK id={} side={} qty={} price={}\n", ar.id,type,filled+remaining,price);
+    if (remaining == 0)
+        return std::format("FILLED id={} qty={} avg={:.2f}\n", ar.id, filled+remaining,static_cast<double>(ar.mr.tr.notional) / filled);
+    return std::format("PARTIAL id={} filled={} resting={} price={}\n", ar.id, filled,remaining,price);
 }
 auto toOrder(const NewOrder& order) -> Order {
     return Order{order.owner,order.type,order.qty,order.price};
