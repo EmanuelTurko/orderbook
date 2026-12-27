@@ -28,7 +28,7 @@ TEST(Stress, IdsAreUniqueUnderConcurrency) {
             threads.emplace_back([&book, &ids, t] {
                 for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
                     Order o{t, t % 2 ? BUY : SELL, 1, 1000 + t};   // never cross: no trades
-                    ids[t].push_back(book.add(o));
+                    ids[t].push_back(book.add(o).id);
                 }
             });
     }   // jthreads join here
@@ -61,7 +61,7 @@ TEST(Stress, QuantityIsConserved) {
                     const OrderType type = side(rng) ? BUY : SELL;
                     const Quantity q = qty(rng);
                     Order o{t, type, q, price(rng)};
-                    const Id id = book.add(o);
+                    const Id id = book.add(o).id;
                     log.placed[id] = {type, q};
                     mine.push_back(id);
 

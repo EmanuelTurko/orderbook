@@ -7,7 +7,7 @@ namespace {
         // default: buyers are client 1, sellers client 2, so they may trade with each other
         if (owner == -1) owner = (type == BUY) ? 1 : 2;
         Order order{owner, type, qty, price};
-        return book.add(order);
+        return book.add(order).id;
     }
 }
 

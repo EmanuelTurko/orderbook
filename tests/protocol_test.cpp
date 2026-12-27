@@ -1,5 +1,8 @@
+#include <sys/socket.h>
+
 #include <gtest/gtest.h>
 #include "protocol.hpp"
+#include "session.hpp"
 #include "line_buffer.hpp"
 
 // ---------- parseCommand ----------
@@ -127,36 +130,92 @@ TEST(LineBuffer, EmptyLine) {
 // ---------- describeResult ----------
 
 namespace {
-    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+    auto add(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> AddResult {
         if (owner == -1) owner = type == BUY ? 1 : 2;   // different clients by default
         Order order{owner, type, qty, price};
         return book.add(order);
+    }
+    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+        return add(book, type, qty, price, owner).id;
+    }
+
+    // Runs one command like a real client would and returns the exact reply text.
+    auto reply(OrderBook& book, ClientId owner, std::string_view line) -> std::string {
+        int fds[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return "socketpair failed";
+        FileDescriptor server{fds[0]};
+        FileDescriptor client{fds[1]};
+        auto command = parseCommand(owner, line);
+        if (!command) return "parse failed";
+        execute(*command, server, owner, book);
+        char buf[512];
+        const auto n = ::recv(client.get(), buf, sizeof buf, MSG_DONTWAIT);
+        return n > 0 ? std::string(buf, static_cast<size_t>(n)) : "no reply";
     }
 }
 
 TEST(DescribeResult, AckWhenNothingTraded) {
     OrderBook book;
-    auto id = place(book, SELL, 5, 10);
-    EXPECT_EQ(describeResult(book, id, 5),
-              std::format("ACK id={} side=SELL qty=5 price=10\n", id));
+    const auto ar = add(book, SELL, 5, 10);
+    EXPECT_EQ(describeResult("SELL", 10, ar),
+              std::format("ACK id={} side=SELL qty=5 price=10\n", ar.id));
 }
 
 TEST(DescribeResult, PartialWhenSomeTraded) {
     OrderBook book;
     place(book, SELL, 3, 10);
-    auto id = place(book, BUY, 10, 10);
-    EXPECT_EQ(describeResult(book, id, 10),
-              std::format("PARTIAL id={} filled=3 resting=7 price=10\n", id));
+    const auto ar = add(book, BUY, 10, 10);
+    EXPECT_EQ(describeResult("BUY", 10, ar),
+              std::format("PARTIAL id={} filled=3 resting=7 price=10\n", ar.id));
 }
 
-TEST(DescribeResult, FilledWhenFullyTraded) {
+TEST(DescribeResult, FilledShowsAverageOfTradePrices) {
     OrderBook book;
-    place(book, SELL, 5, 10);
-    auto id = place(book, BUY, 2, 10);
-    auto reply = describeResult(book, id, 2);
-    // avg= is still a TODO, so only the stable prefix is pinned
-    EXPECT_TRUE(reply.starts_with(std::format("FILLED id={} qty=2", id))) << reply;
-    EXPECT_TRUE(reply.ends_with("\n"));
+    place(book, SELL, 5, 100);
+    place(book, SELL, 5, 102);
+    const auto ar = add(book, BUY, 10, 105);
+    EXPECT_EQ(describeResult("BUY", 105, ar),
+              std::format("FILLED id={} qty=10 avg=101.00\n", ar.id));
+}
+
+TEST(DescribeResult, AverageKeepsDecimals) {
+    OrderBook book;
+    place(book, SELL, 1, 100);
+    place(book, SELL, 2, 101);
+    const auto ar = add(book, BUY, 3, 105);
+    EXPECT_EQ(describeResult("BUY", 105, ar),
+              std::format("FILLED id={} qty=3 avg=100.67\n", ar.id));
+}
+
+// Edge case: 50,000 * 50,000 does not fit in an int
+TEST(DescribeResult, AverageOfHugeOrder) {
+    OrderBook book;
+    place(book, SELL, 50'000, 50'000);
+    const auto ar = add(book, BUY, 50'000, 50'000);
+    EXPECT_EQ(describeResult("BUY", 50'000, ar),
+              std::format("FILLED id={} qty=50000 avg=50000.00\n", ar.id));
+}
+
+// ---------- replies as the client sees them ----------
+
+TEST(Reply, AckShowsSideAndQuantity) {
+    OrderBook book;
+    EXPECT_EQ(reply(book, 1, "buy 5 100"), "ACK id=0 side=BUY qty=5 price=100\n");
+    EXPECT_EQ(reply(book, 1, "sell 4 200"), "ACK id=1 side=SELL qty=4 price=200\n");
+}
+
+TEST(Reply, PartialThenFilled) {
+    OrderBook book;
+    EXPECT_EQ(reply(book, 1, "sell 3 100"), "ACK id=0 side=SELL qty=3 price=100\n");
+    EXPECT_EQ(reply(book, 2, "buy 10 100"), "PARTIAL id=1 filled=3 resting=7 price=100\n");
+    EXPECT_EQ(reply(book, 1, "sell 7 100"), "FILLED id=2 qty=7 avg=100.00\n");
+}
+
+TEST(Reply, ZeroQuantityOrPriceIsRejected) {
+    OrderBook book;
+    EXPECT_EQ(reply(book, 1, "buy 0 100"), "ERR INVALID_COMMAND\n");
+    EXPECT_EQ(reply(book, 1, "buy 5 0"), "ERR INVALID_COMMAND\n");
+    EXPECT_TRUE(book.get().empty());
 }
 
 // ---------- formatters ----------
