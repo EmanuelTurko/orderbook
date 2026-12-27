@@ -79,7 +79,7 @@ auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iter
         _orderBook.erase(it);
     incoming.reduceQuantity(quantity);
 
-    return {quantity,quantity*price};
+    return {quantity,static_cast<std::int64_t>(quantity)*price};
 }
 // Keeps trading until the incoming order is filled or nothing crosses anymore
 template<OrderType T>
@@ -95,6 +95,7 @@ auto OrderBook::match(Order& incoming) -> MatchResult {
         mr.tr.filled += tr.filled;
         mr.tr.notional += tr.notional;
     }
+    mr.remaining = incoming.getQuantity();
     return mr;
 }
 // Runtime side -> compile-time side dispatch

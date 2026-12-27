@@ -37,7 +37,7 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
                 return;
             }
             const auto ar = book.add(o);
-            sendAll(client, describeResult(std::to_string(cmd.type),cmd.price,ar));
+            sendAll(client, describeResult(o.getTypeString(),o.getPrice(),ar));
         }
 
         auto operator()(const View &) const -> void {
