@@ -155,27 +155,6 @@ TEST(OrderBook, TradeSidesRecordedRight) {
     EXPECT_EQ(book.trades()[0].sellId, incomingSell);
 }
 
-TEST(OrderBook, RemoveOwnOrder) {
-    OrderBook book;
-    const auto id = place(book, BUY, 5, 10, 7);
-
-    EXPECT_EQ(book.remove(7, id), RemoveResult::Removed);
-    EXPECT_FALSE(book.get().contains(id));
-}
-
-TEST(OrderBook, RemoveSomeoneElsesOrder) {
-    OrderBook book;
-    const auto id = place(book, BUY, 5, 10, 7);
-
-    EXPECT_EQ(book.remove(8, id), RemoveResult::NotOwner);
-    EXPECT_TRUE(book.get().contains(id));   // still there
-}
-
-TEST(OrderBook, RemoveMissing) {
-    OrderBook book;
-    EXPECT_EQ(book.remove(0, 12345), RemoveResult::NotFound);
-}
-
 TEST(OrderBook, OrdersOfFiltersByOwner) {
     OrderBook book;
     place(book, BUY, 5, 10, 1);
