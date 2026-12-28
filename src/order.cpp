@@ -41,6 +41,9 @@ auto Order::getOwner() const -> ClientId {
 auto Order::setId(Id id) -> void {
     _id = id;
 }
+auto Order::setQuantity(Quantity qty) -> void {
+    _quantity = qty;
+}
 
 // Fills part of the order, caller guarantees amount <= remaining. Returns what's left.
 auto Order::reduceQuantity(const Quantity amount) -> Quantity {

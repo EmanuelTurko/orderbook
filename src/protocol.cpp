@@ -1,6 +1,6 @@
 #include "protocol.hpp"
-
 namespace {
+    struct QtyPrice{Quantity qty;Price price;};
     auto parseInt(std::string_view sv) -> std::optional<int>{
         int rv{};
         auto end = sv.data()+sv.size();
@@ -8,10 +8,10 @@ namespace {
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
     }
-    auto parseNewOrder(const ClientId owner,const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
+    auto parseQtyPrice(std::string_view sv) -> std::optional<QtyPrice> {
         Price price{};
         Quantity qty{};
-        auto pos = sv.find(' ');
+        const auto pos = sv.find(' ');
         if (pos == std::string_view::npos) return std::nullopt;
         {
             auto opt = parseInt(sv.substr(0,pos));
@@ -24,15 +24,30 @@ namespace {
             if (!opt) return std::nullopt;
             price = *opt;
         }
-        return NewOrder{.owner = owner,.type = type, .qty = qty, .price = price};
+        return QtyPrice{qty,price};
     }
+    auto parseNewOrder(const ClientId owner,const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
+        const auto values = parseQtyPrice(sv);
+        if (!values) return std::nullopt;
 
+        return NewOrder{owner,type,values->qty,values->price};
+    }
+    auto parseModify(std::string_view sv) -> std::optional<Modify> {
+        const auto pos = sv.find(' ');
+        if (pos == std::string_view::npos) return std::nullopt;
+
+        const auto id = parseInt(sv.substr(0,pos));
+        const auto values = parseQtyPrice(sv.substr(pos+1));
+        if (!id || !values) return std::nullopt;
+
+        return Modify{*id,values->qty,values->price};
+    }
 }
 auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<Command> {
     if (line.empty()) return std::nullopt;
 
     std::string_view rest{};
-    auto sv = line.substr(0,line.find(' '));
+    const auto sv = line.substr(0,line.find(' '));
     if (sv != line) rest = line.substr(sv.size()+1);
 
     if (sv == "view")
@@ -51,9 +66,11 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
         if (auto id = parseInt(rest);
             id.has_value()) return Cancel{*id};
     }
-
+    if (sv == "modify") {
+        return parseModify(rest);
+    }
     if (sv == "buy" || sv == "sell") {
-        OrderType type = sv == "buy"? BUY : SELL;
+        const OrderType type = sv == "buy"? BUY : SELL;
        return parseNewOrder(owner,type,rest);
     }
     return std::nullopt;

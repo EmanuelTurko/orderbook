@@ -12,18 +12,21 @@
 
 class OrderBook {
 public:
-    enum class RemoveResult{Removed,NotFound,NotOwner};
-    struct CancelResult{RemoveResult status{}; std::optional<Quantity> qty;};
+    enum class RemoveStatus{Removed,NotFound,NotOwner};
+    enum class ModifyStatus{Modified,NotFound,NotOwner};
+    struct CancelResult{RemoveStatus status{}; std::optional<Quantity> qty;};
     struct Level{ Price price; Quantity qty; int orders;};
     struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
     struct TradeResult{Quantity filled; std::int64_t notional;};// Notional -> sum of qty*price
     struct MatchResult{Quantity remaining; TradeResult tr;};
+    struct ModifyResult{ModifyStatus status{};MatchResult mr{};};
     struct AddResult{Id id; MatchResult mr;};
 
     OrderBook() = default;
 
     auto add(Order& incoming) -> AddResult;
     auto cancel(ClientId owner,Id id) -> CancelResult;
+    auto modify(ClientId owner,Id id,Quantity qty,Price price) -> ModifyResult;
 
     auto find(Id id) const -> std::optional<Order>;
     auto get() const -> std::unordered_map< Id,Order>;
@@ -38,6 +41,7 @@ private:
 
     auto insertResting(const Order& order) -> void;
     auto eraseResting(Id id) -> void;
+    auto matchAndInsert(Order& incoming) -> MatchResult;
 
     template<OrderType T>
     auto opposite() -> auto&;
@@ -52,6 +56,7 @@ private:
     template<OrderType T>
     auto match(Order &incoming) -> MatchResult;
     auto match(Order &incoming) -> MatchResult;
+
 
     // std::map uses std::less<T> as a sorting rule by default, std::greater<T> changes the sorting rule.
     std::map<Price,Queue,std::greater<>> _bids;

@@ -2,7 +2,6 @@
 
 #include <ranges>
 #include <sys/socket.h>
-
 constexpr std::size_t BUFFER_SIZE = 64;
 
 auto sendAll(FileDescriptor &to, std::string msg) -> bool {
@@ -31,15 +30,33 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
         OrderBook &book;
 
         auto operator()(const NewOrder &cmd) const -> void {
-            auto o = toOrder(cmd);
-            if (o.getPrice() <= 0 || o.getQuantity() <= 0) {
+            if (cmd.price <= 0 || cmd.qty <= 0) {
                 sendAll(client,errorCodeStr(ErrorCode::INVALID_COMMAND));
                 return;
             }
+            auto o = toOrder(cmd);
             const auto ar = book.add(o);
             sendAll(client, describeResult(o.getTypeString(),o.getPrice(),ar));
         }
-
+        auto operator()(const Modify& cmd) const -> void {
+            if (cmd.price <= 0 || cmd.qty <= 0) {
+                sendAll(client,errorCodeStr(ErrorCode::INVALID_COMMAND));
+                return;
+            }
+            switch (const auto result = book.modify(self,cmd.id,cmd.qty,cmd.price); result.status) {
+                case OrderBook::ModifyStatus::Modified:
+                    if (result.mr.tr.filled == 0)
+                        sendAll(client, std::format("MODIFIED id={} qty={} price={}\n", cmd.id, cmd.qty, cmd.price));
+                    else
+                        sendAll(client, describeResult("", cmd.price, {cmd.id, result.mr}));
+                    return;
+                case OrderBook::ModifyStatus::NotOwner:
+                    sendAll(client, errorCodeStr(ErrorCode::NOT_OWNER));
+                    return;
+                case OrderBook::ModifyStatus::NotFound:
+                    sendAll(client, errorCodeStr(ErrorCode::NOT_FOUND));
+            }
+        }
         auto operator()(const View &) const -> void {
             sendAll(client, "BOOK\n");
             auto [asks,bids] = book.depth();
@@ -79,14 +96,14 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
 
         auto operator()(const Cancel &cmd) const -> void {
             switch (auto result = book.cancel(self, cmd.id); result.status) {
-                case OrderBook::RemoveResult::Removed:
+                case OrderBook::RemoveStatus::Removed:
                     assert(result.qty);
                     sendAll(client, std::format("CANCELLED id={} qty={}\n", cmd.id, *result.qty));
                     return;
-                case OrderBook::RemoveResult::NotOwner:
+                case OrderBook::RemoveStatus::NotOwner:
                     sendAll(client, errorCodeStr(ErrorCode::NOT_OWNER));
                     return;
-                case OrderBook::RemoveResult::NotFound:
+                case OrderBook::RemoveStatus::NotFound:
                     sendAll(client, errorCodeStr(ErrorCode::NOT_FOUND));
             }
         }

@@ -19,6 +19,9 @@ public:
     [[nodiscard]] auto getTimestamp() const -> steady_clock::time_point;
 
     auto setId(Id id) -> void;
+
+    auto setQuantity(Quantity qty) -> void;
+
     auto reduceQuantity(Quantity amount) -> Quantity;
 
 private:

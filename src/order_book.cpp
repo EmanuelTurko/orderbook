@@ -29,6 +29,14 @@ auto OrderBook::eraseResting(const Id id) -> void {
     _locator.erase(it);
 }
 
+auto OrderBook::matchAndInsert(Order &incoming) -> MatchResult {
+    const auto result = match(incoming);
+    if (incoming.getQuantity() != 0)
+        insertResting(incoming);
+
+    return result;
+}
+
 template<OrderType T>
 auto OrderBook::opposite() -> auto & {
     if constexpr (T == BUY) return _asks;
@@ -129,11 +137,7 @@ auto OrderBook::add(Order &incoming) -> AddResult {
     const auto id = _id.fetch_add(1);
     incoming.setId(id);
 
-    const auto result = match(incoming);
-    if (incoming.getQuantity() != 0)
-        insertResting(incoming);
-
-    return {id, result};
+    return {id, matchAndInsert(incoming)};
 }
 
 auto OrderBook::cancel(const ClientId owner, const Id id) -> CancelResult {
@@ -141,13 +145,33 @@ auto OrderBook::cancel(const ClientId owner, const Id id) -> CancelResult {
     const auto it = _locator.find(id);
 
     if (it == _locator.end())
-        return {RemoveResult::NotFound, std::nullopt};
+        return {RemoveStatus::NotFound, std::nullopt};
     if (owner != it->second.iterator->getOwner())
-        return {RemoveResult::NotOwner, std::nullopt};
+        return {RemoveStatus::NotOwner, std::nullopt};
 
     auto qty = it->second.iterator->getQuantity();
     eraseResting(id);
-    return {RemoveResult::Removed, qty};
+    return {RemoveStatus::Removed, qty};
+}
+
+auto OrderBook::modify(ClientId owner, Id id, Quantity qty, Price price) -> ModifyResult {
+    std::scoped_lock lock(_mtx);
+    const auto it = _locator.find(id);
+    if (it == _locator.end()) return {ModifyStatus::NotFound};
+
+
+    const auto& order = it->second.iterator;
+    const auto type = order->getType();
+    if (order->getOwner() != owner) return {ModifyStatus::NotOwner};
+    if (order->getPrice() == price && qty <= order->getQuantity()) {
+        order->setQuantity(qty);
+        return {ModifyStatus::Modified,{qty,{}}};
+    }
+
+    eraseResting(id);
+    Order o{owner,type,qty,price};
+    o.setId(id);
+    return {ModifyStatus::Modified,matchAndInsert(o)};
 }
 
 auto OrderBook::find(const Id id) const -> std::optional<Order> {
