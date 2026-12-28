@@ -98,6 +98,13 @@ auto OrderBook::match(Order& incoming) -> MatchResult {
     mr.remaining = incoming.getQuantity();
     return mr;
 }
+
+template<OrderType T>
+auto OrderBook::opposite() -> auto & {
+    if (T == BUY) return _asks;
+    return _bids;
+}
+
 // Runtime side -> compile-time side dispatch
 auto OrderBook::match(Order& incoming) -> MatchResult {
     return incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
@@ -146,17 +153,10 @@ auto OrderBook::getHistoryOf(ClientId owner) const -> std::vector<History> {
 }
 
 auto OrderBook::find(const Id id) -> std::optional<Order> {
-
     std::scoped_lock lock(_mtx);
+
     if (const auto it = _index.find(id); it != _index.end())
         return *it->second.iterator;
-    return std::nullopt;
-
-
-
-    if (auto it = _orderBook.find(id); it != _orderBook.end()) {
-        return it->second;
-    }
     return std::nullopt;
 }
 
@@ -164,23 +164,22 @@ auto OrderBook::depth() const -> Depth {
     std::scoped_lock lock(_mtx);
     Depth d;
 
-    std::map<Price,Level> asks;
-    std::map<Price,Level> bids;
-    for (const auto& o : _orderBook | std::views::values) {
-        auto price = o.getPrice();
-        auto qty = o.getQuantity();
-        auto& m = o.getType() == BUY? bids:asks;
-        if (!m.contains(price))
-            m[price] = Level{price,0,0};
-        m[price].qty += qty;
-        m[price].orders +=1;
+    for (const auto& [price,queue] : _bids) {
+        Level l{price,0,0};
+        for (const auto& order : queue) {
+            l.qty += order.getQuantity();
+            l.orders++;
+        }
+        d.bids.emplace_back(l);
     }
-
-    for (const auto& ask : asks | std::views::reverse | std::views::values)
-        d.asks.emplace_back(ask);
-    for (const auto& bid : bids | std::views::reverse | std::views::values)
-        d.bids.emplace_back(bid);
-
+    for (const auto& [price,queue] : _asks | std::views::reverse) {
+        Level l{price,0,0};
+        for (const auto& order : queue) {
+            l.qty += order.getQuantity();
+            l.orders++;
+        }
+        d.asks.emplace_back(l);
+    }
     return d;
 }
 
@@ -198,24 +197,18 @@ auto OrderBook::add(Order &incoming) -> AddResult {
     return {id,result};
 }
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
-    RemoveResult status{};
-    std::optional<Quantity> qty{};
     std::scoped_lock lock(_mtx);
+    const auto it = _index.find(id);
 
-    if (auto it = _orderBook.find(id); it == _orderBook.end())
-        status = RemoveResult::NotFound;
-    else {
-        if (owner == it->second.getOwner()) {
-            qty = it->second.getQuantity();
-            _orderBook.erase(it);
-            status = RemoveResult::Removed;
-        }
-        else status = RemoveResult::NotOwner;
-    }
-    return {status,qty};
+    if (it == _index.end())
+        return {RemoveResult::NotFound,std::nullopt};
+    if (owner != it->second.iterator->getOwner())
+        return {RemoveResult::NotOwner,std::nullopt};
 
+    auto qty = it->second.iterator->getQuantity();
+    eraseResting(id);
+    return {RemoveResult::Removed,qty};
 }
-
 auto OrderBook::get() const -> std::unordered_map<Id, Order> {
     std::scoped_lock lock(_mtx);
     return _orderBook;
