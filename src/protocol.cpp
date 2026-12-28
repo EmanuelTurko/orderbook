@@ -58,7 +58,7 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     }
     return std::nullopt;
 }
-auto describeResult(std::string_view type,const Price price,const AddResult& ar) -> std::string {
+auto describeResult(std::string_view type,const Price price,const OrderBook::AddResult& ar) -> std::string {
     const auto filled = ar.mr.tr.filled;
     const auto remaining = ar.mr.remaining;
     if (filled == 0)
@@ -95,7 +95,7 @@ auto formatHistory(ClientId owner,const History &history) -> std::string {
         history.getLocalTime());
 }
 
-auto formatLevel(const OrderType type, const Level &level) -> std::string {
+auto formatLevel(const OrderType type, const OrderBook::Level &level) -> std::string {
     return std::format("{} price={} qty={} orders={}\n",
         type == BUY? "BID" : "ASK",
         level.price,

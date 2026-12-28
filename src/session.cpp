@@ -79,14 +79,14 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
 
         auto operator()(const Cancel &cmd) const -> void {
             switch (auto result = book.cancel(self, cmd.id); result.status) {
-                case RemoveResult::Removed:
+                case OrderBook::RemoveResult::Removed:
                     assert(result.qty);
                     sendAll(client, std::format("CANCELLED id={} qty={}\n", cmd.id, *result.qty));
                     return;
-                case RemoveResult::NotOwner:
+                case OrderBook::RemoveResult::NotOwner:
                     sendAll(client, errorCodeStr(ErrorCode::NOT_OWNER));
                     return;
-                case RemoveResult::NotFound:
+                case OrderBook::RemoveResult::NotFound:
                     sendAll(client, errorCodeStr(ErrorCode::NOT_FOUND));
             }
         }
