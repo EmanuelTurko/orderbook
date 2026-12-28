@@ -52,7 +52,7 @@ auto makeOrders(std::size_t count, unsigned seed)-> std::vector<Order> {
     std::vector<Order> out{};
     out.reserve(count);
     for (std::size_t i = 0; i<count;++i) {
-        OrderType type = side(rng)? BUY : SELL;
+        Side type = side(rng)? BUY : SELL;
         out.emplace_back(owner(rng),type,quantity(rng),price(rng));
     }
     return out;

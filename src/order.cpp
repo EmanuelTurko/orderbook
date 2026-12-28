@@ -1,21 +1,22 @@
 #include "order.hpp"
 
 
-Order::Order(const ClientId owner, const OrderType type, const Quantity quantity, const Price price)
+Order::Order(const ClientId owner, const Side side, const Quantity quantity, const Price price, const TimeInForce tin)
     : _owner(owner)
-      , _type(type)
+      , _side(side)
       , _quantity(quantity)
       , _price(price) {
     _id = -1; // -1 = no id yet; OrderBook::add stamps the real one.
     _timestamp = steady_clock::now();
+    _tin = tin;
 }
 
-[[nodiscard]] auto Order::getType() const -> OrderType {
-    return _type;
+[[nodiscard]] auto Order::getSide() const -> Side {
+    return _side;
 }
 
-[[nodiscard]] auto Order::getTypeString() const -> std::string {
-    return _type == BUY ? "BUY" : _type == SELL ? "SELL" : "";
+[[nodiscard]] auto Order::getSideString() const -> std::string {
+    return _side == Side::BUY ? "BUY" : _side == Side::SELL ? "SELL" : "";
 }
 
 [[nodiscard]] auto Order::getId() const -> Id {
@@ -36,6 +37,10 @@ auto Order::getOwner() const -> ClientId {
 
 [[nodiscard]] auto Order::getTimestamp() const -> steady_clock::time_point {
     return _timestamp;
+}
+
+auto Order::getTimeInForce() const -> TimeInForce {
+    return _tin;
 }
 
 auto Order::setId(Id id) -> void {

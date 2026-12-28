@@ -44,7 +44,7 @@ TEST(Stress, QuantityIsConserved) {
     OrderBook book;
 
     struct Log {
-        std::map<Id, std::pair<OrderType, Quantity>> placed;   // id -> side, original qty
+        std::map<Id, std::pair<Side, Quantity>> placed;   // id -> side, original qty
         std::map<Id, Quantity> cancelled;                      // id -> qty returned by cancel
     };
     std::vector<Log> logs(THREADS);
@@ -58,7 +58,7 @@ TEST(Stress, QuantityIsConserved) {
                 std::vector<Id> mine;
 
                 for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
-                    const OrderType type = side(rng) ? BUY : SELL;
+                    const Side type = side(rng) ? BUY : SELL;
                     const Quantity q = qty(rng);
                     Order o{t, type, q, price(rng)};
                     const Id id = book.add(o).id;
@@ -100,7 +100,7 @@ TEST(Stress, QuantityIsConserved) {
 
         long long restingBuy = 0, restingSell = 0;
         for (const auto& o : book.getOrdersOf(t))
-            (o.getType() == BUY ? restingBuy : restingSell) += o.getQuantity();
+            (o.getSide() == BUY ? restingBuy : restingSell) += o.getQuantity();
 
         EXPECT_EQ(placedBuy, tradedBuy + restingBuy + cancelledBuy) << "client " << t << " BUY";
         EXPECT_EQ(placedSell, tradedSell + restingSell + cancelledSell) << "client " << t << " SELL";
@@ -131,9 +131,9 @@ TEST(Stress, NoSelfTradesAndBookNotCrossed) {
     for (int t = 0; t < THREADS; ++t)
         for (const auto& o : book.getOrdersOf(t)) resting.push_back(o);
     for (const auto& bid : resting) {
-        if (bid.getType() != BUY) continue;
+        if (bid.getSide() != BUY) continue;
         for (const auto& ask : resting) {
-            if (ask.getType() != SELL) continue;
+            if (ask.getSide() != SELL) continue;
             if (bid.getPrice() >= ask.getPrice()) {
                 EXPECT_EQ(bid.getOwner(), ask.getOwner())
                     << "crossed book: bid " << bid.getId() << "@" << bid.getPrice()

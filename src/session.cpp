@@ -36,7 +36,7 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
             }
             auto o = toOrder(cmd);
             const auto ar = book.add(o);
-            sendAll(client, describeResult(o.getTypeString(),o.getPrice(),ar));
+            sendAll(client, describeResult(o.getSideString(),o.getPrice(),ar));
         }
         auto operator()(const Modify& cmd) const -> void {
             if (cmd.price <= 0 || cmd.qty <= 0) {
@@ -61,11 +61,11 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
             sendAll(client, "BOOK\n");
             auto [asks,bids] = book.depth();
             for (const auto &ask: asks)
-                sendAll(client, formatLevel(SELL,ask));
+                sendAll(client, formatLevel(Side::SELL,ask));
             if (!asks.empty() && !bids.empty())
                 sendAll(client, std::format("SPREAD {}\n", asks.back().price - bids.front().price));
             for (const auto &bid: bids)
-                sendAll(client, formatLevel(BUY,bid));
+                sendAll(client, formatLevel(Side::BUY,bid));
             sendAll(client, "END\n");
         }
 
@@ -83,7 +83,7 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
         }
 
         auto operator()(const Check &cmd) const -> void {
-            if (auto order = book.find(cmd.id); order.has_value()) {
+            if (const auto order = book.find(cmd.id); order.has_value()) {
                 if (order->getOwner() == self) {
                     sendAll(client, formatOrder(*order));
                     return;

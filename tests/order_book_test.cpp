@@ -3,7 +3,7 @@
 
 namespace {
     // add() takes Order&, so every order needs a named variable.
-    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+    auto place(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> Id {
         // default: buyers are client 1, sellers client 2, so they may trade with each other
         if (owner == -1) owner = (type == BUY) ? 1 : 2;
         Order order{owner, type, qty, price};

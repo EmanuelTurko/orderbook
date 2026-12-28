@@ -37,23 +37,26 @@ public:
 
 private:
     using Queue = std::list<Order>;
-    struct Locator{OrderType type{};Price price{};Queue::iterator iterator;};
+    using ::Side::BUY;
+    using ::Side::SELL;
+    struct Locator{Side type{};Price price{};Queue::iterator iterator;};
+
 
     auto insertResting(const Order& order) -> void;
     auto eraseResting(Id id) -> void;
     auto matchAndInsert(Order& incoming) -> MatchResult;
 
-    template<OrderType T>
+    template<Side T>
     auto opposite() -> auto&;
-    template<OrderType T>
+    template<Side T>
     auto canTrade(Price resting,Price incoming) -> bool;
-    template<OrderType T>
+    template<Side T>
     auto recordTrade(const Order&,const Order&,Quantity qty,Price price) -> void;
-    template<OrderType T>
+    template<Side T>
     auto findBestMatch(const Order& incoming) -> Order*;
-    template<OrderType T>
+    template<Side T>
     auto executeTrade(Order &incoming, Order& resting) -> TradeResult;
-    template<OrderType T>
+    template<Side T>
     auto match(Order &incoming) -> MatchResult;
     auto match(Order &incoming) -> MatchResult;
 

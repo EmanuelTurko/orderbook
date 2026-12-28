@@ -26,7 +26,7 @@ namespace {
         }
         return QtyPrice{qty,price};
     }
-    auto parseNewOrder(const ClientId owner,const OrderType type,std::string_view sv) -> std::optional<NewOrder> {
+    auto parseNewOrder(const ClientId owner,const Side type,std::string_view sv) -> std::optional<NewOrder> {
         const auto values = parseQtyPrice(sv);
         if (!values) return std::nullopt;
 
@@ -70,7 +70,7 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
         return parseModify(rest);
     }
     if (sv == "buy" || sv == "sell") {
-        const OrderType type = sv == "buy"? BUY : SELL;
+        const Side type = sv == "buy"? Side::BUY : Side::SELL;
        return parseNewOrder(owner,type,rest);
     }
     return std::nullopt;
@@ -90,7 +90,7 @@ auto toOrder(const NewOrder& order) -> Order {
 auto formatOrder(const Order& order) -> std::string {
     return std::format("ORDER id={} side={} qty={} price={}\n",
         order.getId(),
-        order.getTypeString(),
+        order.getSideString(),
         order.getQuantity(),
         order.getPrice());
 
@@ -112,9 +112,9 @@ auto formatHistory(ClientId owner,const History &history) -> std::string {
         history.getLocalTime());
 }
 
-auto formatLevel(const OrderType type, const OrderBook::Level &level) -> std::string {
+auto formatLevel(const Side side, const OrderBook::Level &level) -> std::string {
     return std::format("{} price={} qty={} orders={}\n",
-        type == BUY? "BID" : "ASK",
+        side == Side::BUY? "BID" : "ASK",
         level.price,
         level.qty,
         level.orders);

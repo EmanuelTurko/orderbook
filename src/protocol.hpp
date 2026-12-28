@@ -5,7 +5,7 @@
 
 #include "order_book.hpp"
 
-struct NewOrder{ClientId owner;OrderType type;Quantity qty;Price price;};
+struct NewOrder{ClientId owner;Side type;Quantity qty;Price price;};
 struct Modify{Id id;Quantity qty;Price price;};
 struct View{};
 struct Trades{};
@@ -21,4 +21,4 @@ auto toOrder(const NewOrder& order) -> Order;
 auto formatOrder(const Order& order) -> std::string;
 auto formatTrade(const Trade& trade) -> std::string;
 auto formatHistory(ClientId owner,const History& history) -> std::string;
-auto formatLevel(OrderType type,const OrderBook::Level& level) -> std::string;
+auto formatLevel(Side side,const OrderBook::Level& level) -> std::string;

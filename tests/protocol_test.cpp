@@ -130,12 +130,12 @@ TEST(LineBuffer, EmptyLine) {
 // ---------- describeResult ----------
 
 namespace {
-    auto add(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> AddResult {
+    auto add(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> AddResult {
         if (owner == -1) owner = type == BUY ? 1 : 2;   // different clients by default
         Order order{owner, type, qty, price};
         return book.add(order);
     }
-    auto place(OrderBook& book, OrderType type, Quantity qty, Price price, ClientId owner = -1) -> Id {
+    auto place(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> Id {
         return add(book, type, qty, price, owner).id;
     }
 

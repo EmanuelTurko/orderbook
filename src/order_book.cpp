@@ -6,7 +6,7 @@
 
 auto OrderBook::insertResting(const Order &order) -> void {
     const auto price = order.getPrice();
-    const auto type = order.getType();
+    const auto type = order.getSide();
 
     auto &queue = type == BUY ? _bids[price] : _asks[price];
     const auto iterator = queue.insert(queue.end(), order);
@@ -17,12 +17,12 @@ auto OrderBook::eraseResting(const Id id) -> void {
     const auto it = _locator.find(id);
     if (it == _locator.end()) return;
 
-    auto &[type, price, iterator] = it->second;
-    auto &queue = type == BUY ? _bids[price] : _asks[price];
+    auto &[side, price, iterator] = it->second;
+    auto &queue = side == BUY ? _bids[price] : _asks[price];
     queue.erase(iterator);
 
     if (queue.empty()) {
-        if (type == BUY)
+        if (side == BUY)
             _bids.erase(price);
         else _asks.erase(price);
     }
@@ -31,31 +31,31 @@ auto OrderBook::eraseResting(const Id id) -> void {
 
 auto OrderBook::matchAndInsert(Order &incoming) -> MatchResult {
     const auto result = match(incoming);
-    if (incoming.getQuantity() != 0)
+    if (incoming.getQuantity() != 0 && incoming.getTimeInForce() == TimeInForce::GTC )
         insertResting(incoming);
 
     return result;
 }
 
-template<OrderType T>
+template<Side T>
 auto OrderBook::opposite() -> auto & {
     if constexpr (T == BUY) return _asks;
     else return _bids;
 }
 
 template<>
-auto OrderBook::canTrade<BUY>(Price resting, Price incoming) -> bool {
+auto OrderBook::canTrade<Side::BUY>(Price resting, Price incoming) -> bool {
     return resting <= incoming;
 }
 
 template<>
-auto OrderBook::canTrade<SELL>(Price resting, Price incoming) -> bool {
+auto OrderBook::canTrade<Side::SELL>(Price resting, Price incoming) -> bool {
     return incoming <= resting;
 }
 
 // Incoming is the buyer: append it to the tape with buy/sell ids in the right slots
 template<>
-auto OrderBook::recordTrade<BUY>(const Order &buyer, const Order &seller, Quantity qty, Price price) -> void {
+auto OrderBook::recordTrade<Side::BUY>(const Order &buyer, const Order &seller, Quantity qty, Price price) -> void {
     _trades.emplace_back(Trade{
         .time = system_clock::now(),
         .buyer = buyer.getOwner(),
@@ -68,7 +68,7 @@ auto OrderBook::recordTrade<BUY>(const Order &buyer, const Order &seller, Quanti
 }
 
 template<>
-auto OrderBook::recordTrade<SELL>(const Order &seller, const Order &buyer, Quantity qty, Price price) -> void {
+auto OrderBook::recordTrade<Side::SELL>(const Order &seller, const Order &buyer, Quantity qty, Price price) -> void {
     _trades.emplace_back(Trade{
         .time = system_clock::now(),
         .buyer = buyer.getOwner(),
@@ -80,7 +80,7 @@ auto OrderBook::recordTrade<SELL>(const Order &seller, const Order &buyer, Quant
     });
 }
 
-template<OrderType T>
+template<Side T>
 auto OrderBook::findBestMatch(const Order &incoming) -> Order * {
     for (auto &[price,queue]: opposite<T>()) {
         if (!canTrade<T>(price, incoming.getPrice()))
@@ -96,7 +96,7 @@ auto OrderBook::findBestMatch(const Order &incoming) -> Order * {
     return nullptr;
 }
 
-template<OrderType T>
+template<Side T>
 auto OrderBook::executeTrade(Order &incoming, Order &resting) -> TradeResult {
     const auto quantity = std::min(incoming.getQuantity(), resting.getQuantity());
     const auto price = resting.getPrice();
@@ -110,9 +110,9 @@ auto OrderBook::executeTrade(Order &incoming, Order &resting) -> TradeResult {
 }
 
 // Keeps trading until the incoming order is filled or nothing crosses anymore
-template<OrderType T>
+template<Side T>
 auto OrderBook::match(Order &incoming) -> MatchResult {
-    assert(incoming.getType() == T);
+    assert(incoming.getSide() == T);
     MatchResult mr{};
 
     while (incoming.getQuantity() > 0) {
@@ -129,7 +129,7 @@ auto OrderBook::match(Order &incoming) -> MatchResult {
 
 // Runtime side -> compile-time side dispatch
 auto OrderBook::match(Order &incoming) -> MatchResult {
-    return incoming.getType() == BUY ? match<BUY>(incoming) : match<SELL>(incoming);
+    return incoming.getSide() == BUY ? match<BUY>(incoming) : match<SELL>(incoming);
 }
 
 auto OrderBook::add(Order &incoming) -> AddResult {
@@ -161,7 +161,7 @@ auto OrderBook::modify(ClientId owner, Id id, Quantity qty, Price price) -> Modi
 
 
     const auto& order = it->second.iterator;
-    const auto type = order->getType();
+    const auto type = order->getSide();
     if (order->getOwner() != owner) return {ModifyStatus::NotOwner};
     if (order->getPrice() == price && qty <= order->getQuantity()) {
         order->setQuantity(qty);
