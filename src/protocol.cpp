@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include <limits>
 namespace {
     struct QtyPrice{Quantity qty;Price price;};
     auto parseInt(std::string_view sv) -> std::optional<int>{
@@ -26,11 +27,24 @@ namespace {
         }
         return QtyPrice{qty,price};
     }
-    auto parseNewOrder(const ClientId owner,const Side type,std::string_view sv) -> std::optional<NewOrder> {
+    auto parseNewOrder(const ClientId owner,const Side side,std::string_view sv) -> std::optional<NewOrder> {
+        if (sv.ends_with(" market")) {
+            sv.remove_suffix(7);
+            const auto qty = parseInt(sv);
+            if (!qty) return std::nullopt;
+
+            const Price price = side == Side::BUY? std::numeric_limits<Price>::max() : 1;
+            return NewOrder{owner,side,*qty,price,TimeInForce::IOC};
+        }
+        TimeInForce tif = TimeInForce::GTC;
+        if (sv.ends_with(" ioc")) {
+            sv.remove_suffix(4);
+            tif = TimeInForce::IOC;
+        }
         const auto values = parseQtyPrice(sv);
         if (!values) return std::nullopt;
 
-        return NewOrder{owner,type,values->qty,values->price};
+        return NewOrder{owner,side,values->qty,values->price,tif};
     }
     auto parseModify(std::string_view sv) -> std::optional<Modify> {
         const auto pos = sv.find(' ');
@@ -75,17 +89,21 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     }
     return std::nullopt;
 }
-auto describeResult(std::string_view type,const Price price,const OrderBook::AddResult& ar) -> std::string {
+auto describeResult(std::string_view side,const Price price,const OrderBook::AddResult& ar,const TimeInForce tif) -> std::string {
     const auto filled = ar.mr.tr.filled;
     const auto remaining = ar.mr.remaining;
     if (filled == 0)
-        return std::format("ACK id={} side={} qty={} price={}\n", ar.id,type,filled+remaining,price);
+        return tif == TimeInForce::GTC?
+    std::format("ACK id={} side={} qty={} price={}\n", ar.id,side,remaining,price) :
+    std::format("CANCELLED id={} qty={}\n",ar.id,remaining);
     if (remaining == 0)
         return std::format("FILLED id={} qty={} avg={:.2f}\n", ar.id, filled+remaining,static_cast<double>(ar.mr.tr.notional) / filled);
-    return std::format("PARTIAL id={} filled={} resting={} price={}\n", ar.id, filled,remaining,price);
+    return tif == TimeInForce::GTC?
+    std::format("PARTIAL id={} filled={} resting={} price={}\n", ar.id, filled,remaining,price):
+    std::format("PARTIAL id={} filled={} cancelled={}\n", ar.id, filled,remaining);
 }
 auto toOrder(const NewOrder& order) -> Order {
-    return Order{order.owner,order.type,order.qty,order.price};
+    return Order{order.owner,order.side,order.qty,order.price,order.tif};
 }
 auto formatOrder(const Order& order) -> std::string {
     return std::format("ORDER id={} side={} qty={} price={}\n",

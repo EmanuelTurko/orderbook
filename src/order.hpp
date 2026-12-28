@@ -10,7 +10,7 @@ class Order {
 public:
     Order() = delete;
 
-    Order(const ClientId owner,const Side side, const Quantity quantity, const Price price, TimeInForce tin = TimeInForce::GTC);
+    Order(const ClientId owner,const Side side, const Quantity quantity, const Price price, TimeInForce tif = TimeInForce::GTC);
 
     [[nodiscard]] auto getSide() const -> Side;
     [[nodiscard]] auto getSideString() const -> std::string;
@@ -34,7 +34,7 @@ private:
     Quantity _quantity{};
     Price _price{};
     steady_clock::time_point _timestamp{};
-    TimeInForce _tin{};
+    TimeInForce _tif{};
 
 
 };

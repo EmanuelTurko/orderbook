@@ -1,14 +1,14 @@
 #include "order.hpp"
 
 
-Order::Order(const ClientId owner, const Side side, const Quantity quantity, const Price price, const TimeInForce tin)
+Order::Order(const ClientId owner, const Side side, const Quantity quantity, const Price price, const TimeInForce tif)
     : _owner(owner)
       , _side(side)
       , _quantity(quantity)
       , _price(price) {
     _id = -1; // -1 = no id yet; OrderBook::add stamps the real one.
     _timestamp = steady_clock::now();
-    _tin = tin;
+    _tif = tif;
 }
 
 [[nodiscard]] auto Order::getSide() const -> Side {
@@ -40,7 +40,7 @@ auto Order::getOwner() const -> ClientId {
 }
 
 auto Order::getTimeInForce() const -> TimeInForce {
-    return _tin;
+    return _tif;
 }
 
 auto Order::setId(Id id) -> void {

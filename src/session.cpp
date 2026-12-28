@@ -36,7 +36,7 @@ auto execute(Command &command, FileDescriptor &client, ClientId self, OrderBook 
             }
             auto o = toOrder(cmd);
             const auto ar = book.add(o);
-            sendAll(client, describeResult(o.getSideString(),o.getPrice(),ar));
+            sendAll(client, describeResult(o.getSideString(),o.getPrice(),ar,cmd.tif));
         }
         auto operator()(const Modify& cmd) const -> void {
             if (cmd.price <= 0 || cmd.qty <= 0) {

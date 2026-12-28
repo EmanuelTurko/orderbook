@@ -12,7 +12,7 @@ TEST(ParseCommand, Buy) {
     ASSERT_TRUE(cmd.has_value());
     auto* order = std::get_if<NewOrder>(&*cmd);
     ASSERT_NE(order, nullptr);
-    EXPECT_EQ(order->type, BUY);
+    EXPECT_EQ(order->side, BUY);
     EXPECT_EQ(order->qty, 5);
     EXPECT_EQ(order->price, 10);
 }
@@ -22,7 +22,7 @@ TEST(ParseCommand, Sell) {
     ASSERT_TRUE(cmd.has_value());
     auto* order = std::get_if<NewOrder>(&*cmd);
     ASSERT_NE(order, nullptr);
-    EXPECT_EQ(order->type, SELL);
+    EXPECT_EQ(order->side, SELL);
     EXPECT_EQ(order->qty, 7);
     EXPECT_EQ(order->price, 3);
 }

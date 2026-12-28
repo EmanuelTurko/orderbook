@@ -5,7 +5,7 @@
 
 #include "order_book.hpp"
 
-struct NewOrder{ClientId owner;Side type;Quantity qty;Price price;};
+struct NewOrder{ClientId owner;Side side;Quantity qty;Price price;TimeInForce tif = TimeInForce::GTC;};
 struct Modify{Id id;Quantity qty;Price price;};
 struct View{};
 struct Trades{};
@@ -16,7 +16,7 @@ struct Histories{};
 using Command = std::variant<NewOrder,Modify,View,Trades,Mine,Cancel,Check,Histories>;
 
 auto parseCommand(ClientId owner,std::string_view line) -> std::optional<Command>;
-auto describeResult(std::string_view type,Price price,const OrderBook::AddResult& ar) -> std::string;
+auto describeResult(std::string_view side,Price price,const OrderBook::AddResult& ar,TimeInForce tif = TimeInForce::GTC) -> std::string;
 auto toOrder(const NewOrder& order) -> Order;
 auto formatOrder(const Order& order) -> std::string;
 auto formatTrade(const Trade& trade) -> std::string;
