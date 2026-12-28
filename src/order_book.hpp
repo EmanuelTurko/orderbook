@@ -29,7 +29,7 @@ public:
     auto getOrdersOf(ClientId owner) const -> std::vector<Order>;
     auto trades() const -> std::vector<Trade>;
     auto getHistoryOf(ClientId owner) const -> std::vector<History>;
-    auto find(Id id) const -> std::optional<Order>;
+    auto find(Id id) -> std::optional<Order>;
     auto depth() const -> Depth;
 private:
     auto match(Order &incoming) -> MatchResult;
@@ -53,7 +53,7 @@ private:
 
     using Queue = std::list<Order>;
     using Iterator = std::unordered_map<Id,Order>::iterator;
-    struct Locator{OrderType type{};Price price{};Queue::iterator it;};
+    struct Locator{OrderType type{};Price price{};Queue::iterator iterator;};
 
     // std::map uses std::less<T> as a sorting rule by default, std::greater<T> changes the sorting rule.
     std::map<Price,Queue,std::greater<>> _bids;

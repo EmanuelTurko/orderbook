@@ -108,25 +108,25 @@ auto OrderBook::insertResting(const Order &order) -> void {
     const auto type = order.getType();
 
     auto& queue = type == BUY? _bids[price] : _asks[price];
-    const auto it = queue.insert(queue.end(),order);
-    _index[order.getId()] = Locator{type,price,it};
+    const auto iterator = queue.insert(queue.end(),order);
+    _index[order.getId()] = Locator{type,price,iterator};
 
 }
 
 auto OrderBook::eraseResting(const Id id) -> void {
-    const auto locator = _index.find(id);
-    if (locator == _index.end()) return;
+    const auto it = _index.find(id);
+    if (it == _index.end()) return;
 
-    auto&[type, price, it] = locator->second;
+    auto&[type, price, iterator] = it->second;
     auto& queue = type == BUY? _bids[price] : _asks[price];
-    queue.erase(it);
+    queue.erase(iterator);
 
     if (queue.empty()) {
         if (type == BUY)
             _bids.erase(price);
         else _asks.erase(price);
     }
-    _index.erase(locator);
+    _index.erase(it);
 }
 
 auto OrderBook::trades() const -> std::vector<Trade> {
@@ -145,9 +145,15 @@ auto OrderBook::getHistoryOf(ClientId owner) const -> std::vector<History> {
     return trades;
 }
 
-auto OrderBook::find(const Id id) const -> std::optional<Order> {
+auto OrderBook::find(const Id id) -> std::optional<Order> {
 
     std::scoped_lock lock(_mtx);
+    if (const auto it = _index.find(id); it != _index.end())
+        return *it->second.iterator;
+    return std::nullopt;
+
+
+
     if (auto it = _orderBook.find(id); it != _orderBook.end()) {
         return it->second;
     }
@@ -182,13 +188,14 @@ auto OrderBook::add(Order &incoming) -> AddResult {
 
     std::scoped_lock lock(_mtx);
     auto id = _id.fetch_add(1);
-
     incoming.setId(id);
-    const auto mr = match(incoming);
+
+    const auto result = match(incoming);
     if (incoming.getQuantity() != 0) {
+        insertResting(incoming);
         _orderBook.emplace(id,incoming);
     }
-    return {id,mr};
+    return {id,result};
 }
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
     RemoveResult status{};
