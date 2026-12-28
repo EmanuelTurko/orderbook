@@ -37,8 +37,7 @@ public:
 
 private:
     using Queue = std::list<Order>;
-    using ::Side::BUY;
-    using ::Side::SELL;
+    using enum Side;
     struct Locator{Side type{};Price price{};Queue::iterator iterator;};
 
 

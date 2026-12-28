@@ -1,9 +1,12 @@
+#include <limits>
 #include <sys/socket.h>
 
 #include <gtest/gtest.h>
 #include "protocol.hpp"
 #include "session.hpp"
 #include "line_buffer.hpp"
+
+using enum Side;
 
 // ---------- parseCommand ----------
 
@@ -65,9 +68,58 @@ TEST(ParseCommand, CancelAndCheck) {
     EXPECT_EQ(k->id, 12);
 }
 
+TEST(ParseCommand, NormalOrderIsGtc) {
+    auto cmd = parseCommand(0, "buy 5 100");
+    ASSERT_TRUE(cmd.has_value());
+    EXPECT_EQ(toOrder(std::get<NewOrder>(*cmd)).getTimeInForce(), TimeInForce::GTC);
+}
+
+TEST(ParseCommand, IocReachesTheOrder) {
+    auto cmd = parseCommand(3, "sell 5 100 ioc");
+    ASSERT_TRUE(cmd.has_value());
+    const auto order = toOrder(std::get<NewOrder>(*cmd));
+    EXPECT_EQ(order.getTimeInForce(), TimeInForce::IOC) << "does toOrder pass it on?";
+    EXPECT_EQ(order.getOwner(), 3);
+    EXPECT_EQ(order.getSide(), SELL);
+    EXPECT_EQ(order.getQuantity(), 5);
+    EXPECT_EQ(order.getPrice(), 100);
+}
+
+TEST(ParseCommand, MarketAcceptsAnyPrice) {
+    auto buy = parseCommand(0, "buy 10 market");
+    ASSERT_TRUE(buy.has_value());
+    const auto b = toOrder(std::get<NewOrder>(*buy));
+    EXPECT_EQ(b.getTimeInForce(), TimeInForce::IOC);
+    EXPECT_EQ(b.getQuantity(), 10);
+    EXPECT_EQ(b.getPrice(), std::numeric_limits<Price>::max());
+
+    auto sell = parseCommand(0, "sell 10 market");
+    ASSERT_TRUE(sell.has_value());
+    EXPECT_EQ(toOrder(std::get<NewOrder>(*sell)).getPrice(), 1);
+}
+
+TEST(ParseCommand, RejectsMalformedIocAndMarket) {
+    for (auto bad : {"buy market", "buy ioc", "buy 10 ioc", "buy x market", "buy 10 market ioc",
+                     "buy 10 100 market", "buy 10 100 fok", "buy 10 100ioc", "modify 0 5 market",
+                     "modify 0 5 100 ioc"}) {
+        EXPECT_FALSE(parseCommand(0, bad).has_value()) << "accepted: \"" << bad << "\"";
+    }
+}
+
+TEST(ParseCommand, ModifyReadsIdQtyPrice) {
+    auto cmd = parseCommand(0, "modify 12 5 100");
+    ASSERT_TRUE(cmd.has_value());
+    auto* m = std::get_if<Modify>(&*cmd);
+    ASSERT_NE(m, nullptr);
+    EXPECT_EQ(m->id, 12);
+    EXPECT_EQ(m->qty, 5);
+    EXPECT_EQ(m->price, 100);
+}
+
 TEST(ParseCommand, RejectsMalformed) {
     for (auto bad : {"", "buy", "buy 5", "buy 5 x", "buy -5 10", "buy 5 10 extra",
-                     "cancel", "cancel abc", "check -1", "hello", "view2"}) {
+                     "cancel", "cancel abc", "check -1", "hello", "view2",
+                     "modify", "modify 1", "modify 1 5", "modify x 5 100", "modify 1 5 100 7"}) {
         EXPECT_FALSE(parseCommand(0, bad).has_value()) << "accepted: \"" << bad << "\"";
     }
 }
@@ -130,7 +182,7 @@ TEST(LineBuffer, EmptyLine) {
 // ---------- describeResult ----------
 
 namespace {
-    auto add(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> AddResult {
+    auto add(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> OrderBook::AddResult {
         if (owner == -1) owner = type == BUY ? 1 : 2;   // different clients by default
         Order order{owner, type, qty, price};
         return book.add(order);
@@ -218,6 +270,72 @@ TEST(Reply, ZeroQuantityOrPriceIsRejected) {
     EXPECT_TRUE(book.get().empty());
 }
 
+TEST(Reply, IocCancelsTheRest) {
+    OrderBook book;
+    reply(book, 2, "sell 4 100");
+    EXPECT_EQ(reply(book, 1, "buy 10 100 ioc"), "PARTIAL id=1 filled=4 cancelled=6\n");
+    EXPECT_TRUE(book.get().empty());
+}
+
+TEST(Reply, IocWithNothingToTrade) {
+    OrderBook book;
+    reply(book, 2, "sell 4 101");
+    EXPECT_EQ(reply(book, 1, "buy 10 100 ioc"), "CANCELLED id=1 qty=10\n");
+    EXPECT_EQ(book.get().size(), 1u);
+}
+
+TEST(Reply, IocFilledLooksLikeAnyOther) {
+    OrderBook book;
+    reply(book, 2, "sell 10 100");
+    EXPECT_EQ(reply(book, 1, "buy 10 100 ioc"), "FILLED id=1 qty=10 avg=100.00\n");
+}
+
+TEST(Reply, MarketTakesTheBestPricesFirst) {
+    OrderBook book;
+    reply(book, 2, "sell 5 105");
+    reply(book, 2, "sell 5 100");
+    EXPECT_EQ(reply(book, 1, "buy 10 market"), "FILLED id=2 qty=10 avg=102.50\n");
+
+    reply(book, 1, "buy 5 90");
+    reply(book, 1, "buy 5 95");
+    EXPECT_EQ(reply(book, 2, "sell 6 market"), "FILLED id=5 qty=6 avg=94.17\n");
+}
+
+TEST(Reply, MarketOnAnEmptyBook) {
+    OrderBook book;
+    EXPECT_EQ(reply(book, 1, "buy 10 market"), "CANCELLED id=0 qty=10\n");
+    EXPECT_EQ(reply(book, 1, "sell 10 market"), "CANCELLED id=1 qty=10\n");
+    EXPECT_EQ(reply(book, 1, "buy 0 market"), "ERR INVALID_COMMAND\n");
+    EXPECT_TRUE(book.get().empty());
+}
+
+TEST(Reply, ModifyShowsTheNewValues) {
+    OrderBook book;
+    reply(book, 1, "buy 5 100");
+    EXPECT_EQ(reply(book, 1, "modify 0 3 100"), "MODIFIED id=0 qty=3 price=100\n");
+    EXPECT_EQ(reply(book, 1, "modify 0 9 95"), "MODIFIED id=0 qty=9 price=95\n");
+    EXPECT_EQ(reply(book, 1, "check 0"), "ORDER id=0 side=BUY qty=9 price=95\n");
+}
+
+TEST(Reply, ModifyThatTradesLooksLikeANewOrder) {
+    OrderBook book;
+    reply(book, 2, "sell 2 105");
+    reply(book, 1, "buy 5 100");
+    EXPECT_EQ(reply(book, 1, "modify 1 5 105"), "PARTIAL id=1 filled=2 resting=3 price=105\n");
+    reply(book, 2, "sell 3 110");
+    EXPECT_EQ(reply(book, 1, "modify 1 3 110"), "FILLED id=1 qty=3 avg=110.00\n");
+}
+
+TEST(Reply, ModifyErrors) {
+    OrderBook book;
+    reply(book, 1, "buy 5 100");
+    EXPECT_EQ(reply(book, 1, "modify 7 5 100"), "ERR NOT_FOUND\n");
+    EXPECT_EQ(reply(book, 2, "modify 0 5 100"), "ERR NOT_OWNER\n");
+    EXPECT_EQ(reply(book, 1, "modify 0 0 100"), "ERR INVALID_COMMAND\n");
+    EXPECT_EQ(reply(book, 1, "modify 0 5 0"), "ERR INVALID_COMMAND\n");
+    EXPECT_EQ(reply(book, 1, "check 0"), "ORDER id=0 side=BUY qty=5 price=100\n");
+}
+
 // ---------- formatters ----------
 
 TEST(FormatOrder, KeyValueShape) {
@@ -270,9 +388,9 @@ TEST(ParseCommand, History) {
 // ---------- formatLevel ----------
 
 TEST(FormatLevel, BuySideIsBid) {
-    EXPECT_EQ(formatLevel(BUY, Level{100, 16, 2}), "BID price=100 qty=16 orders=2\n");
+    EXPECT_EQ(formatLevel(BUY, OrderBook::Level{100, 16, 2}), "BID price=100 qty=16 orders=2\n");
 }
 
 TEST(FormatLevel, SellSideIsAsk) {
-    EXPECT_EQ(formatLevel(SELL, Level{110, 10, 1}), "ASK price=110 qty=10 orders=1\n");
+    EXPECT_EQ(formatLevel(SELL, OrderBook::Level{110, 10, 1}), "ASK price=110 qty=10 orders=1\n");
 }

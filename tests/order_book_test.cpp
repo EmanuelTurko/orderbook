@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "order_book.hpp"
 
+using enum Side;
+
 namespace {
     // add() takes Order&, so every order needs a named variable.
     auto place(OrderBook& book, Side type, Quantity qty, Price price, ClientId owner = -1) -> Id {
@@ -184,7 +186,7 @@ TEST(OrderBook, CancelReturnsRemainingQty) {
     place(book, BUY, 3, 10);                    // client 1
     auto id = place(book, SELL, 10, 10);        // client 2, 3 traded, 7 resting
     auto r = book.cancel(2, id);
-    EXPECT_EQ(r.status, RemoveResult::Removed);
+    EXPECT_EQ(r.status, OrderBook::RemoveStatus::Removed);
     ASSERT_TRUE(r.qty.has_value());
     EXPECT_EQ(*r.qty, 7);
     EXPECT_FALSE(book.find(id).has_value());
@@ -194,7 +196,7 @@ TEST(OrderBook, CancelSomeoneElsesKeepsOrder) {
     OrderBook book;
     auto id = place(book, BUY, 5, 10, 7);
     auto r = book.cancel(8, id);
-    EXPECT_EQ(r.status, RemoveResult::NotOwner);
+    EXPECT_EQ(r.status, OrderBook::RemoveStatus::NotOwner);
     EXPECT_FALSE(r.qty.has_value());
     EXPECT_TRUE(book.find(id).has_value());
 }
@@ -202,8 +204,211 @@ TEST(OrderBook, CancelSomeoneElsesKeepsOrder) {
 TEST(OrderBook, CancelMissing) {
     OrderBook book;
     auto r = book.cancel(0, 12345);
-    EXPECT_EQ(r.status, RemoveResult::NotFound);
+    EXPECT_EQ(r.status, OrderBook::RemoveStatus::NotFound);
     EXPECT_FALSE(r.qty.has_value());
+}
+
+// ---------- modify ----------
+
+namespace {
+    using Status = OrderBook::ModifyStatus;
+}
+
+TEST(Modify, LowerQtyKeepsPlace) {
+    OrderBook book;
+    auto first = place(book, SELL, 5, 100, 3);
+    auto second = place(book, SELL, 5, 100, 4);
+
+    auto r = book.modify(3, first, 3, 100);
+    EXPECT_EQ(r.status, Status::Modified);
+    EXPECT_EQ(r.mr.remaining, 3);
+    EXPECT_EQ(r.mr.tr.filled, 0);
+    EXPECT_EQ(book.find(first)->getQuantity(), 3);
+
+    place(book, BUY, 3, 100);               // takes the one that is first in line
+    ASSERT_EQ(book.trades().size(), 1u);
+    EXPECT_EQ(book.trades()[0].sellId, first);
+    EXPECT_EQ(book.find(second)->getQuantity(), 5);
+}
+
+TEST(Modify, SameQtyKeepsPlace) {
+    OrderBook book;
+    auto first = place(book, SELL, 5, 100, 3);
+    place(book, SELL, 5, 100, 4);
+
+    EXPECT_EQ(book.modify(3, first, 5, 100).status, Status::Modified);
+    place(book, BUY, 5, 100);
+    ASSERT_EQ(book.trades().size(), 1u);
+    EXPECT_EQ(book.trades()[0].sellId, first);
+}
+
+TEST(Modify, HigherQtyGoesToTheBack) {
+    OrderBook book;
+    auto first = place(book, SELL, 5, 100, 3);
+    auto second = place(book, SELL, 5, 100, 4);
+
+    auto r = book.modify(3, first, 9, 100);
+    EXPECT_EQ(r.status, Status::Modified);
+    EXPECT_EQ(r.mr.remaining, 9);
+
+    place(book, BUY, 5, 100);
+    ASSERT_EQ(book.trades().size(), 1u);
+    EXPECT_EQ(book.trades()[0].sellId, second);
+    ASSERT_TRUE(book.find(first).has_value()) << "the id has to stay the same";
+    EXPECT_EQ(book.find(first)->getQuantity(), 9);
+}
+
+TEST(Modify, PriceChangeMovesTheOrder) {
+    OrderBook book;
+    auto id = place(book, SELL, 5, 100);
+
+    EXPECT_EQ(book.modify(2, id, 5, 110).status, Status::Modified);
+    ASSERT_EQ(book.get().size(), 1u);
+    ASSERT_TRUE(book.find(id).has_value()) << "the id has to stay the same";
+    EXPECT_EQ(book.find(id)->getPrice(), 110);
+    EXPECT_EQ(book.find(id)->getSide(), SELL);
+
+    auto d = book.depth();
+    ASSERT_EQ(d.asks.size(), 1u) << "the old order is still in the book";
+    EXPECT_EQ(d.asks[0].price, 110);
+    EXPECT_EQ(d.asks[0].orders, 1);
+
+    place(book, BUY, 5, 100);               // nobody sells at 100 anymore
+    EXPECT_TRUE(book.trades().empty());
+}
+
+TEST(Modify, LowerQtyAndNewPriceMovesToo) {
+    OrderBook book;
+    auto id = place(book, BUY, 5, 100);
+    EXPECT_EQ(book.modify(1, id, 2, 90).status, Status::Modified);
+    auto d = book.depth();
+    ASSERT_EQ(d.bids.size(), 1u);
+    EXPECT_EQ(d.bids[0].price, 90);
+    EXPECT_EQ(d.bids[0].qty, 2);
+}
+
+TEST(Modify, NewPriceCanFillAtOnce) {
+    OrderBook book;
+    place(book, SELL, 5, 105);
+    auto id = place(book, BUY, 5, 100);
+
+    auto r = book.modify(1, id, 5, 105);
+    EXPECT_EQ(r.status, Status::Modified);
+    EXPECT_EQ(r.mr.remaining, 0);
+    EXPECT_EQ(r.mr.tr.filled, 5);
+    EXPECT_EQ(r.mr.tr.notional, 525);
+    ASSERT_EQ(book.trades().size(), 1u);
+    EXPECT_EQ(book.trades()[0].buyId, id);
+    EXPECT_TRUE(book.get().empty());
+}
+
+TEST(Modify, NewPriceCanFillPartly) {
+    OrderBook book;
+    place(book, SELL, 2, 105);
+    auto id = place(book, BUY, 5, 100);
+
+    auto r = book.modify(1, id, 5, 105);
+    EXPECT_EQ(r.mr.remaining, 3);
+    EXPECT_EQ(r.mr.tr.filled, 2);
+    ASSERT_TRUE(book.find(id).has_value());
+    EXPECT_EQ(book.find(id)->getQuantity(), 3);
+    EXPECT_EQ(book.find(id)->getPrice(), 105);
+}
+
+// The quantity in modify is what is left, not what the order started with
+TEST(Modify, AfterAPartialFill) {
+    OrderBook book;
+    auto first = place(book, SELL, 5, 100, 3);
+    place(book, SELL, 5, 100, 4);
+    place(book, BUY, 2, 100);               // first has 3 left
+
+    book.modify(3, first, 3, 100);          // changes nothing, keeps the place
+    place(book, BUY, 3, 100);
+    ASSERT_EQ(book.trades().size(), 2u);
+    EXPECT_EQ(book.trades()[1].sellId, first);
+    EXPECT_FALSE(book.find(first).has_value());
+}
+
+TEST(Modify, Missing) {
+    OrderBook book;
+    EXPECT_EQ(book.modify(1, 12345, 5, 100).status, Status::NotFound);
+    EXPECT_TRUE(book.get().empty());
+}
+
+TEST(Modify, SomeoneElsesStaysTheSame) {
+    OrderBook book;
+    auto id = place(book, BUY, 5, 100, 7);
+    EXPECT_EQ(book.modify(8, id, 1, 100).status, Status::NotOwner);
+    EXPECT_EQ(book.modify(8, id, 5, 200).status, Status::NotOwner);
+    ASSERT_TRUE(book.find(id).has_value());
+    EXPECT_EQ(book.find(id)->getQuantity(), 5);
+    EXPECT_EQ(book.find(id)->getPrice(), 100);
+}
+
+TEST(Modify, ThenCancel) {
+    OrderBook book;
+    auto id = place(book, BUY, 5, 100);
+    book.modify(1, id, 8, 101);
+    auto r = book.cancel(1, id);
+    EXPECT_EQ(r.status, OrderBook::RemoveStatus::Removed);
+    EXPECT_EQ(r.qty, 8);
+    EXPECT_TRUE(book.depth().bids.empty());
+}
+
+// ---------- immediate or cancel ----------
+
+namespace {
+    auto placeIoc(OrderBook& book, Side side, Quantity qty, Price price, ClientId owner) -> OrderBook::AddResult {
+        Order order{owner, side, qty, price, TimeInForce::IOC};
+        return book.add(order);
+    }
+}
+
+TEST(Ioc, LeftoverIsNotKept) {
+    OrderBook book;
+    place(book, SELL, 4, 100);
+    auto r = placeIoc(book, BUY, 10, 100, 1);
+    EXPECT_EQ(r.mr.tr.filled, 4);
+    EXPECT_EQ(r.mr.remaining, 6);
+    EXPECT_FALSE(book.find(r.id).has_value());
+    EXPECT_TRUE(book.get().empty());
+    EXPECT_TRUE(book.depth().bids.empty());
+}
+
+TEST(Ioc, FullFill) {
+    OrderBook book;
+    place(book, SELL, 10, 100);
+    auto r = placeIoc(book, BUY, 10, 100, 1);
+    EXPECT_EQ(r.mr.tr.filled, 10);
+    EXPECT_EQ(r.mr.remaining, 0);
+    EXPECT_TRUE(book.get().empty());
+}
+
+TEST(Ioc, NothingToTradeWith) {
+    OrderBook book;
+    place(book, SELL, 5, 101);
+    auto r = placeIoc(book, BUY, 5, 100, 1);
+    EXPECT_EQ(r.mr.tr.filled, 0);
+    EXPECT_EQ(r.mr.remaining, 5);
+    EXPECT_EQ(book.get().size(), 1u);       // only the seller
+    EXPECT_TRUE(book.trades().empty());
+}
+
+TEST(Ioc, SellSide) {
+    OrderBook book;
+    place(book, BUY, 4, 100);
+    auto r = placeIoc(book, SELL, 10, 100, 2);
+    EXPECT_EQ(r.mr.tr.filled, 4);
+    EXPECT_TRUE(book.get().empty());
+    EXPECT_TRUE(book.depth().asks.empty());
+}
+
+TEST(Ioc, NormalOrderIsStillKept) {
+    OrderBook book;
+    place(book, SELL, 4, 100);
+    auto id = place(book, BUY, 10, 100);
+    ASSERT_TRUE(book.find(id).has_value());
+    EXPECT_EQ(book.find(id)->getQuantity(), 6);
 }
 
 // ---------- history ----------
@@ -230,7 +435,7 @@ TEST(OrderBook, HistoryHasOnlyMyTradesInOrder) {
 // ---------- depth ----------
 
 namespace {
-    auto expectLevel(const Level& l, Price price, Quantity qty, int orders) -> void {
+    auto expectLevel(const OrderBook::Level& l, Price price, Quantity qty, int orders) -> void {
         EXPECT_EQ(l.price, price);
         EXPECT_EQ(l.qty, qty);
         EXPECT_EQ(l.orders, orders);
