@@ -103,6 +103,16 @@ auto OrderBook::match(Order& incoming) -> MatchResult {
     return incoming.getType() == BUY? match<BUY>(incoming) : match<SELL>(incoming);
 }
 
+auto OrderBook::insertResting(const Order &order) -> void {
+    const auto price = order.getPrice();
+    const auto type = order.getType();
+
+    auto& queue = type == BUY? _bids[price] : _asks[price];
+    const auto it = queue.insert(queue.end(),order);
+    _index[order.getId()] = Locator{type,price,it};
+
+}
+
 auto OrderBook::trades() const -> std::vector<Trade> {
     std::scoped_lock lock(_mtx);
     return _trades;

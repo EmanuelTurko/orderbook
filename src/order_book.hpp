@@ -58,5 +58,13 @@ private:
     // std::map uses std::less<T> as a sorting rule by default, std::greater<T> changes the sorting rule.
     std::map<Price,Queue,std::greater<>> _bids;
     std::map<Price,Queue> _asks;
+    std::unordered_map<Id, Locator> _index;
+
+    auto insertResting(const Order& order) -> void;
+    auto eraseResting(Id id) -> void;
+    template<OrderType T>
+    auto opposite() -> auto&;
+
+
 
 };
