@@ -38,9 +38,9 @@ private:
     template<OrderType T>
     auto canTrade(Price resting,Price incoming) -> bool;
     template<OrderType T>
-    auto findBestMatch(const Order& incoming) -> Iterator;
+    auto findBestMatch(const Order& incoming) -> Order*;
     template<OrderType T>
-    auto executeTrade(Order &incoming, Iterator it) -> TradeResult;
+    auto executeTrade(Order &incoming, Order& resting) -> TradeResult;
     template<OrderType T>
     auto match(Order &incoming) -> MatchResult;
     template<OrderType T>

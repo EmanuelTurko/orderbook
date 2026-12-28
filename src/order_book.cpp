@@ -52,34 +52,33 @@ auto OrderBook::recordTrade<SELL>(const Order &seller,const Order &buyer,Quantit
 }
 
 template<OrderType T>
-auto OrderBook::findBestMatch(const Order& incoming) -> Iterator {
+auto OrderBook::findBestMatch(const Order& incoming) -> Order* {
 
-    auto best = _orderBook.end();
+    for (auto& [price,queue] : opposite<T>()) {
+        if (!canTrade<T>(price,incoming.getPrice()))
+            return nullptr;
 
-    for (auto it = _orderBook.begin(); it != _orderBook.end(); ++it) {
-        auto& [id,order] = *it;
-        if (order.getType() == T) continue;
-        if (order.getOwner() == incoming.getOwner()) continue;
+        for (auto& order : queue) {
+            if (order.getOwner() == incoming.getOwner())
+                continue;
 
-        if (Price price = order.getPrice(); canTrade<T>(price, incoming.getPrice())) {
-            if (best == _orderBook.end() || isBetterPrice<T>(price,best->second.getPrice())) best = it;
-            else if (price == best->second.getPrice())
-                best = order.getTimestamp() < best->second.getTimestamp()? it : best;
+            return &order;
         }
     }
-    return best;
+    return nullptr;
 }
 template<OrderType T>
-auto OrderBook::executeTrade(Order& incoming, std::unordered_map<Id,Order>::iterator it) -> TradeResult {
-    assert(it != _orderBook.end());
-    auto quantity = std::min(incoming.getQuantity(),it->second.getQuantity());
-    auto price = it->second.getPrice();
-    recordTrade<T>(incoming,it->second,quantity,price);
-    if (it->second.reduceQuantity(quantity) == 0)
-        _orderBook.erase(it);
-    incoming.reduceQuantity(quantity);
+auto OrderBook::executeTrade(Order& incoming, Order& resting) -> TradeResult {
 
-    return {quantity,static_cast<std::int64_t>(quantity)*price};
+    const auto quantity = std::min(incoming.getQuantity(),resting.getQuantity());
+    const auto price = resting.getPrice();
+    recordTrade<T>(incoming,resting,quantity,price);
+
+    incoming.reduceQuantity(quantity);
+    if (resting.reduceQuantity(quantity) == 0)
+        eraseResting(resting.getId());
+
+    return{quantity,static_cast<std::int64_t>(quantity)*price};
 }
 // Keeps trading until the incoming order is filled or nothing crosses anymore
 template<OrderType T>
@@ -88,12 +87,12 @@ auto OrderBook::match(Order& incoming) -> MatchResult {
     MatchResult mr{};
 
     while (incoming.getQuantity() > 0) {
-        auto it = findBestMatch<T>(incoming);
-        if (it == _orderBook.end()) break;
+        auto* order = findBestMatch<T>(incoming);
+        if (!order) break;
 
-        auto tr = executeTrade<T>(incoming,it);
-        mr.tr.filled += tr.filled;
-        mr.tr.notional += tr.notional;
+        auto result = executeTrade<T>(incoming,*order);
+        mr.tr.filled += result.filled;
+        mr.tr.notional += result.notional;
     }
     mr.remaining = incoming.getQuantity();
     return mr;
@@ -101,8 +100,8 @@ auto OrderBook::match(Order& incoming) -> MatchResult {
 
 template<OrderType T>
 auto OrderBook::opposite() -> auto & {
-    if (T == BUY) return _asks;
-    return _bids;
+    if constexpr (T == BUY) return _asks;
+    else return _bids;
 }
 
 // Runtime side -> compile-time side dispatch
@@ -184,16 +183,14 @@ auto OrderBook::depth() const -> Depth {
 }
 
 auto OrderBook::add(Order &incoming) -> AddResult {
-
     std::scoped_lock lock(_mtx);
-    auto id = _id.fetch_add(1);
+    const auto id = _id.fetch_add(1);
     incoming.setId(id);
 
     const auto result = match(incoming);
-    if (incoming.getQuantity() != 0) {
+    if (incoming.getQuantity() != 0)
         insertResting(incoming);
-        _orderBook.emplace(id,incoming);
-    }
+
     return {id,result};
 }
 auto OrderBook::cancel(const ClientId owner,const Id id) -> CancelResult {
@@ -213,13 +210,14 @@ auto OrderBook::get() const -> std::unordered_map<Id, Order> {
     std::scoped_lock lock(_mtx);
     return _orderBook;
 }
+
 auto OrderBook::getOrdersOf(const ClientId owner) const -> std::vector<Order> {
     std::scoped_lock lock(_mtx);
     std::vector<Order> orders;
-    for (const auto &order: _orderBook | std::views::filter([&](const auto &pair) {
-        return pair.second.getOwner() == owner;
-    }) | std::views::values) {
-        orders.emplace_back(order);
+
+    for (auto &locator: _index | std::views::values) {
+        if (owner == locator.iterator->getOwner())
+            orders.emplace_back(*locator.iterator);
     }
     return orders;
 }
