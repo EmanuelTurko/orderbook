@@ -113,6 +113,22 @@ auto OrderBook::insertResting(const Order &order) -> void {
 
 }
 
+auto OrderBook::eraseResting(const Id id) -> void {
+    const auto locator = _index.find(id);
+    if (locator == _index.end()) return;
+
+    auto&[type, price, it] = locator->second;
+    auto& queue = type == BUY? _bids[price] : _asks[price];
+    queue.erase(it);
+
+    if (queue.empty()) {
+        if (type == BUY)
+            _bids.erase(price);
+        else _asks.erase(price);
+    }
+    _index.erase(locator);
+}
+
 auto OrderBook::trades() const -> std::vector<Trade> {
     std::scoped_lock lock(_mtx);
     return _trades;
