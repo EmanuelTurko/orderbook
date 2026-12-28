@@ -5,20 +5,22 @@
 
 #include <atomic>
 #include <unordered_map>
-#include <cassert>
 #include <vector>
 #include <mutex>
+#include <list>
+#include <map>
 
-enum class RemoveResult{Removed,NotFound,NotOwner};
-struct CancelResult{RemoveResult status; std::optional<Quantity> qty;};
-struct Level{ Price price; Quantity qty; int orders;};
-struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
-struct TradeResult{Quantity filled; std::int64_t notional;};// Notional -> sum of qty*price
-struct MatchResult{Quantity remaining; TradeResult tr;};
-struct AddResult{Id id; MatchResult mr;};
-using Iterator = std::unordered_map<Id,Order>::iterator;
 class OrderBook {
 public:
+    enum class RemoveResult{Removed,NotFound,NotOwner};
+    struct CancelResult{RemoveResult status{}; std::optional<Quantity> qty;};
+    struct Level{ Price price; Quantity qty; int orders;};
+    struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
+    struct TradeResult{Quantity filled; std::int64_t notional;};// Notional -> sum of qty*price
+    struct MatchResult{Quantity remaining; TradeResult tr;};
+    struct AddResult{Id id; MatchResult mr;};
+
+
     OrderBook() = default;
 
     auto add(Order& incoming) -> AddResult;
@@ -48,4 +50,13 @@ private:
     std::vector<Trade> _trades{};
     std::atomic<int> _id{};
     mutable std::mutex _mtx;
+
+    using Queue = std::list<Order>;
+    using Iterator = std::unordered_map<Id,Order>::iterator;
+    struct Locator{OrderType type{};Price price{};Queue::iterator it;};
+
+    // std::map uses std::less<T> as a sorting rule by default, std::greater<T> changes the sorting rule.
+    std::map<Price,Queue,std::greater<>> _bids;
+    std::map<Price,Queue> _asks;
+
 };
