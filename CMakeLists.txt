@@ -6,7 +6,6 @@ if(OB_TSAN)
     add_compile_options(-fsanitize=thread -g -O1)
     add_link_options(-fsanitize=thread)
 endif()
-find_package(Boost 1.81 REQUIRED CONFIG COMPONENTS headers)
 
 add_library(OB_CORE src/order_book.cpp src/order.cpp src/protocol.cpp src/session.cpp)
 target_include_directories(OB_CORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
