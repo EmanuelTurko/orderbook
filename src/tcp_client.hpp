@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstring>
+#include <deque>
 #include <iostream>
 #include <string>
 #include <optional>
 #include <sys/socket.h>
 #include <netdb.h>
+#include <random>
 #include <stdexcept>
 
 #include "network/addr_info.hpp"
@@ -46,3 +48,50 @@ private:
     FileDescriptor _sock{-1};
     LineBuffer _lines{};
 };
+struct State{Price middle = 1000; std::deque<Id> live; std::mt19937 rng;};
+
+auto readReply(TcpClient& client) -> std::optional<std::string>;
+
+inline auto parseId(const std::string_view line) -> std::optional<Id> {
+    const auto pos = line.find("id=");
+    if (pos == std::string_view::npos) return std::nullopt;
+
+    const auto sv = line.substr(pos+3);
+    Id id{};
+    const auto [ptr,ec] = std::from_chars(sv.data(),sv.data()+sv.size(),id);
+    if (ec!= std::errc{}) return std::nullopt;
+    return id;
+}
+
+inline auto place(TcpClient& maker,State& state, std::string_view side, const int min, const int max) -> bool {
+    std::uniform_int_distribution<Price> price(min,max);
+    std::uniform_int_distribution<Quantity> qty(1,30);
+    return maker.sendLine(std::format("{} {} {}",side,qty(state.rng),price(state.rng)));
+}
+inline auto tick(TcpClient& maker, TcpClient& taker, State& state) -> bool {
+    std::uniform_int_distribution<int> step(-1,1);
+    state.middle += step(state.rng);
+    if (!place(maker,state,"buy",state.middle-5,state.middle-1)) return false;
+    if (!place(maker,state,"sell",state.middle+1,state.middle+5)) return false;
+
+    {
+        auto reply = readReply(maker);
+        if (!reply || reply->empty()) return false;
+        if (reply->starts_with("ACK") || reply->starts_with("PARTIAL")) {
+            auto id = parseId(*reply);
+            if (id)
+                state.live.emplace_back(*id);
+        }
+    }
+    {
+        if (state.live.size() > 20) {
+            auto id = state.live.front();
+            state.live.pop_front();
+            maker.sendLine(std::format("cancel {}",id));
+            auto reply = readReply(maker);
+            if (!reply || reply->empty()) return false;
+        }
+    }
+
+    return true;
+}
