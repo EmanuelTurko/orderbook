@@ -114,14 +114,18 @@ template<Side T>
 auto OrderBook::match(Order &incoming) -> MatchResult {
     assert(incoming.getSide() == T);
     MatchResult mr{};
-
     while (incoming.getQuantity() > 0) {
         auto *order = findBestMatch<T>(incoming);
         if (!order) break;
 
+        Fill fill{order->getOwner(), order->getId(), 0, order->getPrice(), order->getQuantity()};
         auto result = executeTrade<T>(incoming, *order);
+
         mr.tr.filled += result.filled;
         mr.tr.notional += result.notional;
+        fill.qty = result.filled;
+        fill.remaining -= result.filled;
+        mr.fills.emplace_back(fill);
     }
     mr.remaining = incoming.getQuantity();
     return mr;
