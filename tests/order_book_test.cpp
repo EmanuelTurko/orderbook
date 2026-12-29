@@ -411,6 +411,72 @@ TEST(Ioc, NormalOrderIsStillKept) {
     EXPECT_EQ(book.find(id)->getQuantity(), 6);
 }
 
+// ---------- fills: what the waiting side is told ----------
+
+namespace {
+    auto expectFill(const OrderBook::Fill& f, ClientId owner, Id id, Quantity qty, Price price, Quantity remaining) -> void {
+        EXPECT_EQ(f.owner, owner);
+        EXPECT_EQ(f.id, id);
+        EXPECT_EQ(f.qty, qty);
+        EXPECT_EQ(f.price, price);
+        EXPECT_EQ(f.remaining, remaining);
+    }
+    auto send(OrderBook& book, Side side, Quantity qty, Price price, ClientId owner) -> OrderBook::MatchResult {
+        Order order{owner, side, qty, price};
+        return book.add(order).mr;
+    }
+}
+
+TEST(Fills, NoneWhenNothingTrades) {
+    OrderBook book;
+    auto mr = send(book, SELL, 5, 100, 2);
+    EXPECT_TRUE(mr.fills.empty());
+    EXPECT_EQ(mr.remaining, 5);
+}
+
+TEST(Fills, OnePerWaitingOrder) {
+    OrderBook book;
+    auto first = place(book, SELL, 3, 100, 7);
+    auto second = place(book, SELL, 6, 100, 9);
+
+    auto mr = send(book, BUY, 5, 100, 1);
+    ASSERT_EQ(mr.fills.size(), 2u);
+    expectFill(mr.fills[0], 7, first, 3, 100, 0);
+    expectFill(mr.fills[1], 9, second, 2, 100, 4);
+    EXPECT_EQ(mr.tr.filled, 5);
+    EXPECT_EQ(mr.remaining, 0);
+}
+
+// Each fill has the price of the waiting order, not the price of the new one
+TEST(Fills, PriceOfTheWaitingOrder) {
+    OrderBook book;
+    auto cheap = place(book, SELL, 2, 100, 7);
+    auto dear = place(book, SELL, 2, 103, 7);
+
+    auto mr = send(book, BUY, 10, 105, 1);
+    ASSERT_EQ(mr.fills.size(), 2u);
+    expectFill(mr.fills[0], 7, cheap, 2, 100, 0);
+    expectFill(mr.fills[1], 7, dear, 2, 103, 0);
+    EXPECT_EQ(mr.remaining, 6);
+}
+
+TEST(Fills, WaitingBuyer) {
+    OrderBook book;
+    auto id = place(book, BUY, 5, 100, 7);
+    auto mr = send(book, SELL, 2, 90, 1);
+    ASSERT_EQ(mr.fills.size(), 1u);
+    expectFill(mr.fills[0], 7, id, 2, 100, 3);
+}
+
+TEST(Fills, AlsoFromModify) {
+    OrderBook book;
+    auto seller = place(book, SELL, 5, 105, 7);
+    auto buyer = place(book, BUY, 2, 100, 1);
+    auto r = book.modify(1, buyer, 2, 105);
+    ASSERT_EQ(r.mr.fills.size(), 1u);
+    expectFill(r.mr.fills[0], 7, seller, 2, 105, 3);
+}
+
 // ---------- history ----------
 
 TEST(OrderBook, HistoryHasOnlyMyTradesInOrder) {

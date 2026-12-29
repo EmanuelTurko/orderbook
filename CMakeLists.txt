@@ -21,7 +21,7 @@ FetchContent_Declare(googletest
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp tests/stress_test.cpp)
+add_executable(OB_TESTS tests/order_book_test.cpp tests/protocol_test.cpp tests/stress_test.cpp tests/sessions_test.cpp)
 target_link_libraries(OB_TESTS PRIVATE OB_CORE GTest::gtest_main)
 include(GoogleTest)
 gtest_discover_tests(OB_TESTS DISCOVERY_MODE PRE_TEST)

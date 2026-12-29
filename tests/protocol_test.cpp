@@ -199,7 +199,9 @@ namespace {
         FileDescriptor client{fds[1]};
         auto command = parseCommand(owner, line);
         if (!command) return "parse failed";
-        execute(*command, server, owner, book);
+        Sessions sessions;
+        SessionGuard guard(sessions, owner, server);
+        execute(*command, owner, sessions, book);
         char buf[512];
         const auto n = ::recv(client.get(), buf, sizeof buf, MSG_DONTWAIT);
         return n > 0 ? std::string(buf, static_cast<size_t>(n)) : "no reply";
@@ -393,4 +395,9 @@ TEST(FormatLevel, BuySideIsBid) {
 
 TEST(FormatLevel, SellSideIsAsk) {
     EXPECT_EQ(formatLevel(SELL, OrderBook::Level{110, 10, 1}), "ASK price=110 qty=10 orders=1\n");
+}
+
+TEST(FormatFill, KeyValueShape) {
+    EXPECT_EQ(formatFill({.owner = 7, .id = 2, .qty = 2, .price = 100, .remaining = 4}),
+              "FILL id=2 qty=2 price=100 remaining=4\n");
 }
