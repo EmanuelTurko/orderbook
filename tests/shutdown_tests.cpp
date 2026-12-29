@@ -11,8 +11,7 @@
 #include "../src/server/session.hpp"
 #include "../src/server/sessions.hpp"
 
-using std::chrono_literals;
-
+using namespace std::chrono_literals;
 namespace {
     // Two connected sockets without a network: ours is the end the server uses.
     struct Pair {
