@@ -139,7 +139,7 @@ auto formatLevel(const Side side, const OrderBook::Level &level) -> std::string 
 }
 
 auto formatFill(const OrderBook::Fill &fill) -> std::string {
-    return std::format("FILL id={} qty={} orders={} remaining={}\n",
+    return std::format("FILL id={} qty={} price={} remaining={}\n",
     fill.id,
     fill.qty,
     fill.price,

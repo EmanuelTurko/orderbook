@@ -6,7 +6,7 @@
 
 constexpr std::size_t BUFFER_SIZE = 64;
 
-auto sendAll(FileDescriptor &to, std::string msg) -> bool {
+auto sendAll(FileDescriptor &to, std::string& msg) -> bool {
     size_t sent{};
     while (sent < msg.size()) {
         auto bytes = ::send(to.get(), msg.data() + sent, msg.size() - sent,MSG_NOSIGNAL);
@@ -27,99 +27,106 @@ auto recv(FileDescriptor &from, std::string &msg) -> ssize_t {
 
 auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book) -> void {
     struct CommandVisitor {
-        ClientId &self;
+        ClientId &owner;
         Sessions &sessions;
         OrderBook &book;
 
         auto operator()(const NewOrder &cmd) const -> void {
             if (cmd.price <= 0 || cmd.qty <= 0) {
-                sessions.send(self,errorCodeStr(ErrorCode::INVALID_COMMAND));
+                sessions.send(owner,errorCodeStr(ErrorCode::INVALID_COMMAND));
                 return;
             }
             auto o = toOrder(cmd);
             const auto ar = book.add(o);
-            sessions.send(self,describeResult(o.getSideString(),o.getPrice(),ar,cmd.tif));
+            sessions.send(owner,describeResult(o.getSideString(),o.getPrice(),ar,cmd.tif));
             for (const auto& fill : ar.mr.fills)
                 sessions.send(fill.owner,formatFill(fill));
         }
         auto operator()(const Modify& cmd) const -> void {
             if (cmd.price <= 0 || cmd.qty <= 0) {
-                sessions.send(self,errorCodeStr(ErrorCode::INVALID_COMMAND));
+                sessions.send(owner,errorCodeStr(ErrorCode::INVALID_COMMAND));
                 return;
             }
-            switch (const auto result = book.modify(self,cmd.id,cmd.qty,cmd.price); result.status) {
+            switch (const auto result = book.modify(owner,cmd.id,cmd.qty,cmd.price); result.status) {
                 case OrderBook::ModifyStatus::Modified:
                     if (result.mr.tr.filled == 0)
-                        sessions.send(self, std::format("MODIFIED id={} qty={} price={}\n", cmd.id, cmd.qty, cmd.price));
+                        sessions.send(owner, std::format("MODIFIED id={} qty={} price={}\n", cmd.id, cmd.qty, cmd.price));
                     else
-                        sessions.send(self, describeResult("", cmd.price, {cmd.id, result.mr}));
+                        sessions.send(owner, describeResult("", cmd.price, {cmd.id, result.mr}));
                     for (const auto& fill : result.mr.fills)
                         sessions.send(fill.owner,formatFill(fill));
                     return;
                 case OrderBook::ModifyStatus::NotOwner:
-                    sessions.send(self, errorCodeStr(ErrorCode::NOT_OWNER));
+                    sessions.send(owner, errorCodeStr(ErrorCode::NOT_OWNER));
                     return;
                 case OrderBook::ModifyStatus::NotFound:
-                    sessions.send(self, errorCodeStr(ErrorCode::NOT_FOUND));
+                    sessions.send(owner, errorCodeStr(ErrorCode::NOT_FOUND));
             }
         }
         auto operator()(const View &) const -> void {
-            sessions.send(self, "BOOK\n");
+            std::string msg{"BOOK\n"};
             auto [asks,bids] = book.depth();
             for (const auto &ask: asks)
-                sessions.send(self, formatLevel(Side::SELL,ask));
+                msg+= formatLevel(Side::SELL,ask);
             if (!asks.empty() && !bids.empty())
-                sessions.send(self, std::format("SPREAD {}\n", asks.back().price - bids.front().price));
+                msg += std::format("SPREAD {}\n", asks.back().price - bids.front().price);
             for (const auto &bid: bids)
-                sessions.send(self, formatLevel(Side::BUY,bid));
-            sessions.send(self, "END\n");
+                msg += formatLevel(Side::BUY,bid);
+            msg += "END\n";
+            sessions.send(owner,msg);
         }
 
         auto operator()(const Trades &) const -> void {
+            std::string msg{};
             for (const auto trades = book.trades(); const auto &t: trades)
-                sessions.send(self, formatTrade(t));
-            sessions.send(self, "END\n");
+                msg += formatTrade(t);
+            msg += "END\n";
+            sessions.send(owner, msg);
         }
 
         auto operator()(const Mine &) const -> void {
-            for (const auto orders = book.getOrdersOf(self);
+            std::string msg{};
+            for (const auto orders = book.getOrdersOf(owner);
                  const auto &o: orders)
-                sessions.send(self, formatOrder(o));
-            sessions.send(self, "END\n");
+                msg+= formatOrder(o);
+            msg += "END\n";
+            sessions.send(owner, msg);
         }
 
         auto operator()(const Check &cmd) const -> void {
             if (const auto order = book.find(cmd.id); order.has_value()) {
-                if (order->getOwner() == self) {
-                    sessions.send(self, formatOrder(*order));
+                if (order->getOwner() == owner) {
+                    sessions.send(owner, formatOrder(*order));
                     return;
                 }
-                sessions.send(self, errorCodeStr(ErrorCode::NOT_OWNER));
+                sessions.send(owner, errorCodeStr(ErrorCode::NOT_OWNER));
                 return;
             }
-            sessions.send(self, errorCodeStr(ErrorCode::NOT_FOUND));
+            sessions.send(owner, errorCodeStr(ErrorCode::NOT_FOUND));
         }
 
         auto operator()(const Cancel &cmd) const -> void {
-            switch (auto result = book.cancel(self, cmd.id); result.status) {
+            switch (auto result = book.cancel(owner, cmd.id); result.status) {
                 case OrderBook::RemoveStatus::Removed:
                     assert(result.qty);
-                    sessions.send(self, std::format("CANCELLED id={} qty={}\n", cmd.id, *result.qty));
+                    sessions.send(owner, std::format("CANCELLED id={} qty={}\n", cmd.id, *result.qty));
                     return;
                 case OrderBook::RemoveStatus::NotOwner:
-                    sessions.send(self, errorCodeStr(ErrorCode::NOT_OWNER));
+                    sessions.send(owner, errorCodeStr(ErrorCode::NOT_OWNER));
                     return;
                 case OrderBook::RemoveStatus::NotFound:
-                    sessions.send(self, errorCodeStr(ErrorCode::NOT_FOUND));
+                    sessions.send(owner, errorCodeStr(ErrorCode::NOT_FOUND));
             }
         }
 
         auto operator()(const Histories &) const -> void {
-            if (const auto history = book.getHistoryOf(self); !history.empty()) {
+            std::string msg{};
+            if (const auto history = book.getHistoryOf(owner); !history.empty()) {
                 for (const auto &h: history)
-                    sessions.send(self, formatHistory(self, h));
+                    msg += formatHistory(owner, h);
             }
-            sessions.send(self, "END\n");
+            msg += "END\n";
+            sessions.send(owner, msg);
         }
     };
 
