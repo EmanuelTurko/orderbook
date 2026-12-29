@@ -4,12 +4,13 @@
 #include <thread>
 
 #include "server/session.hpp"
+#include "server/sessions.hpp"
 #include "network/tcp_listener.hpp"
-
 
 
 int main(int argc, char *argv[]) {
     OrderBook ob{};
+    Sessions s{};
 
     try {
         TcpListener listener{"1234"};
@@ -21,7 +22,7 @@ int main(int argc, char *argv[]) {
                 perror("accept");
                 continue;
             }
-            std::thread t(handleClient,std::move(cfd),nextClient++,std::ref(ob));
+            std::thread t(handleClient,nextClient++,std::move(cfd),std::ref(ob),std::ref(s));
             t.detach();
         }
     } catch (const std::exception &e) {

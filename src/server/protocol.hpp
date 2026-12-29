@@ -22,3 +22,4 @@ auto formatOrder(const Order& order) -> std::string;
 auto formatTrade(const Trade& trade) -> std::string;
 auto formatHistory(ClientId owner,const History& history) -> std::string;
 auto formatLevel(Side side,const OrderBook::Level& level) -> std::string;
+auto formatFill(const OrderBook::Fill& fill) -> std::string;
