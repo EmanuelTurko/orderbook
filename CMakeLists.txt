@@ -7,7 +7,7 @@ if(OB_TSAN)
     add_link_options(-fsanitize=thread)
 endif()
 
-add_library(OB_CORE src/order_book.cpp src/order.cpp src/protocol.cpp src/session.cpp)
+add_library(OB_CORE src/book/order_book.cpp src/book/order.cpp src/server/protocol.cpp src/server/session.cpp)
 target_include_directories(OB_CORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(OB_CORE PRIVATE -Wall -Wextra -Wshadow)
 

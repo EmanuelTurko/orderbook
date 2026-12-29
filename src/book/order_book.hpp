@@ -14,13 +14,16 @@ class OrderBook {
 public:
     enum class RemoveStatus{Removed,NotFound,NotOwner};
     enum class ModifyStatus{Modified,NotFound,NotOwner};
+    struct Fill{ClientId owner; Id id; Quantity qty; Price price;Quantity remaining;};
     struct CancelResult{RemoveStatus status{}; std::optional<Quantity> qty;};
-    struct Level{ Price price; Quantity qty; int orders;};
-    struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
     struct TradeResult{Quantity filled; std::int64_t notional;};// Notional -> sum of qty*price
-    struct MatchResult{Quantity remaining; TradeResult tr;};
+    struct MatchResult{Quantity remaining; TradeResult tr;std::vector<Fill> fills;};
     struct ModifyResult{ModifyStatus status{};MatchResult mr{};};
     struct AddResult{Id id; MatchResult mr;};
+
+
+    struct Level{ Price price; Quantity qty; int orders;};
+    struct Depth{ std::vector<Level> asks; std::vector<Level> bids;};
 
     OrderBook() = default;
 

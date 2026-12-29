@@ -3,7 +3,7 @@
 // cmake --build build-tsan -j
 // setarch -R ./build-tsan/ob_tests
 #include <gtest/gtest.h>
-#include "order_book.hpp"
+#include "../src/book/order_book.hpp"
 
 #include <map>
 #include <random>

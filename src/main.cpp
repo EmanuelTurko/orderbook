@@ -3,8 +3,8 @@
 #include <ranges>
 #include <thread>
 
-#include "session.hpp"
-#include "tcp_listener.hpp"
+#include "server/session.hpp"
+#include "network/tcp_listener.hpp"
 
 
 

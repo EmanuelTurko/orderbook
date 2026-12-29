@@ -2,9 +2,9 @@
 #include <sys/socket.h>
 
 #include <gtest/gtest.h>
-#include "protocol.hpp"
-#include "session.hpp"
-#include "line_buffer.hpp"
+#include "../src/server/protocol.hpp"
+#include "../src/server/session.hpp"
+#include "../src/network/line_buffer.hpp"
 
 using enum Side;
 
