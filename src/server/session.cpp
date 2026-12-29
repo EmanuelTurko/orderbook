@@ -6,7 +6,7 @@
 
 constexpr std::size_t BUFFER_SIZE = 64;
 
-auto sendAll(FileDescriptor &to, std::string& msg) -> bool {
+auto sendAll(FileDescriptor &to,const std::string& msg) -> bool {
     size_t sent{};
     while (sent < msg.size()) {
         auto bytes = ::send(to.get(), msg.data() + sent, msg.size() - sent,MSG_NOSIGNAL);
