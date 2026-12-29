@@ -27,7 +27,7 @@ public:
     ~SessionGuard();
 
     SessionGuard(SessionGuard&) = delete;
-    auto operator()(const SessionGuard&) -> bool = delete;
+    SessionGuard& operator=(const SessionGuard&) = delete;
 
 private:
     Sessions& _sessions;
