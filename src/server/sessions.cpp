@@ -1,6 +1,8 @@
 #include "sessions.hpp"
-
 #include "session.hpp"
+
+#include <ranges>
+#include <sys/socket.h>
 
 auto Sessions::add(ClientId id, FileDescriptor &fd) -> void {
     std::scoped_lock lock(_mtx);
@@ -8,6 +10,7 @@ auto Sessions::add(ClientId id, FileDescriptor &fd) -> void {
     auto client = std::make_shared<Client>();
     client->fd = &fd;
     _clients.emplace(id,client);
+    if (_closing) ::shutdown(fd.get(),SHUT_RDWR);
 }
 
 auto Sessions::remove(const ClientId id) -> void {
@@ -37,6 +40,15 @@ auto Sessions::send(const ClientId id,const std::string& msg) -> bool {
     if (!client->fd) return false;
 
     return sendAll(*client->fd,msg);
+}
+
+auto Sessions::shutdownAll() -> void {
+    std::scoped_lock lock(_mtx);
+
+    _closing = true;
+    for (const auto& client : _clients | std::views::values)
+        ::shutdown(client->fd->get(),SHUT_RDWR);
+
 }
 
 SessionGuard::SessionGuard(Sessions &sessions, ClientId id, FileDescriptor &fd)

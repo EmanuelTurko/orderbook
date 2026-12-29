@@ -13,11 +13,14 @@ public:
     auto add(ClientId id, FileDescriptor& fd) -> void;
     auto remove(ClientId id) -> void;
     auto send(ClientId id,const std::string& msg) -> bool; // false = not connected
+    auto shutdownAll() -> void;
 
 private:
     struct Client{FileDescriptor* fd; std::mutex mtx;};
     std:: mutex _mtx;
     std::unordered_map<ClientId,std::shared_ptr<Client>> _clients;
+    bool _closing{};
+
 
 };
 class SessionGuard {
