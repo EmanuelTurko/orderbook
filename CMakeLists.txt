@@ -7,7 +7,7 @@ if(OB_TSAN)
     add_link_options(-fsanitize=thread)
 endif()
 
-add_library(OB_CORE src/book/order_book.cpp src/book/order.cpp src/server/protocol.cpp src/server/session.cpp src/server/sessions.cpp src/tcp_client.cpp)
+add_library(OB_CORE src/book/order_book.cpp src/book/order.cpp src/server/protocol.cpp src/server/session.cpp src/server/sessions.cpp)
 target_include_directories(OB_CORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(OB_CORE PRIVATE -Wall -Wextra -Wshadow)
 
@@ -31,6 +31,6 @@ add_executable(OB_BENCH benchmark/benchmark.cpp)
 target_link_libraries(OB_BENCH PRIVATE OB_CORE)
 target_compile_options(OB_BENCH PRIVATE -Wall -Wextra -Wshadow)
 
-add_executable(OB_BOT bot/bot.cpp)
+add_executable(OB_BOT bot/bot.cpp bot/trader.cpp)
 target_link_libraries(OB_BOT PRIVATE OB_CORE)
 target_compile_options(OB_BOT PRIVATE -Wall -Wextra -Wshadow)

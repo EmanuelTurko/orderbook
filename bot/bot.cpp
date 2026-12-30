@@ -1,7 +1,8 @@
 #include <iostream>
 #include <thread>
 
-#include "tcp_client.hpp"
+#include "../src/network/tcp_client.hpp"
+#include "trader.hpp"
 
 using std::chrono_literals::operator ""ms;
 int main(int argc, char* argv[]) {
