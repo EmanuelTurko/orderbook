@@ -1,6 +1,22 @@
 #include "protocol.hpp"
 #include <limits>
 namespace {
+    constexpr auto BID = "BID";
+    constexpr auto ASK = "ASK";
+    constexpr auto FILL = "FILL";
+    constexpr auto BOUGHT = "BOUGHT";
+    constexpr auto SOLD = "SOLD";
+    constexpr auto ORDER = "ORDER";
+    constexpr auto TRADE = "TRADE";
+    constexpr auto view = "view";
+    constexpr auto trades = "trades";
+    constexpr auto mine = "mine";
+    constexpr auto history = "history";
+    constexpr auto check = "check";
+    constexpr auto cancel = "cancel";
+    constexpr auto modify = "modify";
+    constexpr auto buy = "buy";
+    constexpr auto sell = "sell";
     struct QtyPrice{Quantity qty;Price price;};
     auto parseInt(std::string_view sv) -> std::optional<int>{
         int rv{};
@@ -64,27 +80,26 @@ auto parseCommand(const ClientId owner,std::string_view line) -> std::optional<C
     const auto sv = line.substr(0,line.find(' '));
     if (sv != line) rest = line.substr(sv.size()+1);
 
-    if (sv == "view")
+    if (sv == view)
         return View{};
-    if (sv == "trades")
+    if (sv == trades)
         return Trades{};
-    if (sv == "mine")
+    if (sv == mine)
         return Mine{};
-    if (sv == "history")
+    if (sv == history)
         return Histories{};
-    if (sv == "check") {
-        if (auto id = parseInt(rest);
+    if (sv == modify)
+        return parseModify(rest);
+    if (sv == check) {
+        if (const auto id = parseInt(rest);
             id.has_value()) return Check{*id};
     }
-    if (sv == "cancel") {
-        if (auto id = parseInt(rest);
+    if (sv == cancel) {
+        if (const auto id = parseInt(rest);
             id.has_value()) return Cancel{*id};
     }
-    if (sv == "modify") {
-        return parseModify(rest);
-    }
-    if (sv == "buy" || sv == "sell") {
-        const Side type = sv == "buy"? Side::BUY : Side::SELL;
+    if (sv == buy || sv == sell) {
+        const Side type = sv == buy? Side::BUY : Side::SELL;
        return parseNewOrder(owner,type,rest);
     }
     return std::nullopt;
@@ -106,7 +121,8 @@ auto toOrder(const NewOrder& order) -> Order {
     return Order{order.owner,order.side,order.qty,order.price,order.tif};
 }
 auto formatOrder(const Order& order) -> std::string {
-    return std::format("ORDER id={} side={} qty={} price={}\n",
+    return std::format("{} id={} side={} qty={} price={}\n",
+        ORDER,
         order.getId(),
         order.getSideString(),
         order.getQuantity(),
@@ -114,7 +130,8 @@ auto formatOrder(const Order& order) -> std::string {
 
 }
 auto formatTrade(const Trade& trade) -> std::string {
-    return std::format("TRADE time={} qty={} price={}\n",
+    return std::format("{} time={} qty={} price={}\n",
+        TRADE,
         trade.getLocalTime(),
          trade.qty,
          trade.price);
@@ -123,7 +140,7 @@ auto formatTrade(const Trade& trade) -> std::string {
 auto formatHistory(ClientId owner,const History &history) -> std::string {
     auto isBuyer = history.buyer == owner;
     return std::format("{} id={} qty={} price={} time={}\n",
-        isBuyer? "BOUGHT" : "SOLD",
+        isBuyer? BOUGHT : SOLD,
         isBuyer? history.buyId : history.sellId,
         history.qty,
         history.price,
@@ -132,14 +149,15 @@ auto formatHistory(ClientId owner,const History &history) -> std::string {
 
 auto formatLevel(const Side side, const OrderBook::Level &level) -> std::string {
     return std::format("{} price={} qty={} orders={}\n",
-        side == Side::BUY? "BID" : "ASK",
+        side == Side::BUY? BID: ASK,
         level.price,
         level.qty,
         level.orders);
 }
 
 auto formatFill(const OrderBook::Fill &fill) -> std::string {
-    return std::format("FILL id={} qty={} price={} remaining={}\n",
+    return std::format("{} id={} qty={} price={} remaining={}\n",
+    FILL,
     fill.id,
     fill.qty,
     fill.price,

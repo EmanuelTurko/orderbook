@@ -5,6 +5,14 @@
 #include <sys/socket.h>
 
 constexpr std::size_t BUFFER_SIZE = 64;
+constexpr auto RECV = "recv";
+constexpr auto MODIFIED = "MODIFIED";
+constexpr auto BOOK = "BOOK\n";
+constexpr auto END = "END\n";
+constexpr auto SPREAD = "SPREAD";
+constexpr auto WELCOME = "WELCOME";
+constexpr auto CANCELLED = "CANCELLED";
+constexpr std::size_t BUFFER_SIZE = 64;
 
 auto sendAll(FileDescriptor &to,const std::string& msg) -> bool {
     size_t sent{};
@@ -19,7 +27,7 @@ auto sendAll(FileDescriptor &to,const std::string& msg) -> bool {
 auto recv(FileDescriptor &from, std::string &msg) -> ssize_t {
     ssize_t bytes;
     if (bytes = ::recv(from.get(), msg.data(), msg.size(), 0); bytes < 0) {
-        perror("recv");
+        perror(RECV);
         return -1;
     }
     return bytes;
@@ -50,7 +58,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
             switch (const auto result = book.modify(owner,cmd.id,cmd.qty,cmd.price); result.status) {
                 case OrderBook::ModifyStatus::Modified:
                     if (result.mr.tr.filled == 0)
-                        sessions.send(owner, std::format("MODIFIED id={} qty={} price={}\n", cmd.id, cmd.qty, cmd.price));
+                        sessions.send(owner, std::format("{} id={} qty={} price={}\n",MODIFIED, cmd.id, cmd.qty, cmd.price));
                     else
                         sessions.send(owner, describeResult("", cmd.price, {cmd.id, result.mr}));
                     for (const auto& fill : result.mr.fills)
@@ -64,15 +72,15 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
             }
         }
         auto operator()(const View &) const -> void {
-            std::string msg{"BOOK\n"};
+            std::string msg{BOOK};
             auto [asks,bids] = book.depth();
             for (const auto &ask: asks)
                 msg+= formatLevel(Side::SELL,ask);
             if (!asks.empty() && !bids.empty())
-                msg += std::format("SPREAD {}\n", asks.back().price - bids.front().price);
+                msg += std::format("{} {}\n",SPREAD, asks.back().price - bids.front().price);
             for (const auto &bid: bids)
                 msg += formatLevel(Side::BUY,bid);
-            msg += "END\n";
+            msg += END;
             sessions.send(owner,msg);
         }
 
@@ -80,7 +88,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
             std::string msg{};
             for (const auto trades = book.trades(); const auto &t: trades)
                 msg += formatTrade(t);
-            msg += "END\n";
+            msg += END;
             sessions.send(owner, msg);
         }
 
@@ -89,7 +97,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
             for (const auto orders = book.getOrdersOf(owner);
                  const auto &o: orders)
                 msg+= formatOrder(o);
-            msg += "END\n";
+            msg += END;
             sessions.send(owner, msg);
         }
 
@@ -109,7 +117,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
             switch (auto result = book.cancel(owner, cmd.id); result.status) {
                 case OrderBook::RemoveStatus::Removed:
                     assert(result.qty);
-                    sessions.send(owner, std::format("CANCELLED id={} qty={}\n", cmd.id, *result.qty));
+                    sessions.send(owner, std::format("{} id={} qty={}\n",CANCELLED, cmd.id, *result.qty));
                     return;
                 case OrderBook::RemoveStatus::NotOwner:
                     sessions.send(owner, errorCodeStr(ErrorCode::NOT_OWNER));
@@ -125,7 +133,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
                 for (const auto &h: history)
                     msg += formatHistory(owner, h);
             }
-            msg += "END\n";
+            msg += END;
             sessions.send(owner, msg);
         }
     };
@@ -136,7 +144,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
 auto handleClient(const ClientId owner,FileDescriptor fd, OrderBook &book,Sessions& sessions) -> void {
     SessionGuard guard(sessions,owner,fd);
     
-    sessions.send(owner, std::format("WELCOME client={}\n", owner));
+    sessions.send(owner, std::format("{} client={}\n",WELCOME, owner));
     LineBuffer lb{};
     std::string str(BUFFER_SIZE, '\0');
     while (true) {
