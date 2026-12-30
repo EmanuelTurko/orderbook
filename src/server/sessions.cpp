@@ -39,7 +39,9 @@ auto Sessions::send(const ClientId id,const std::string& msg) -> bool {
     std::scoped_lock lock(client->mtx);
     if (!client->fd) return false;
 
-    return sendAll(*client->fd,msg);
+    if (sendAll(*client->fd,msg)) return true;
+    ::shutdown(client->fd->get(),SHUT_RDWR);
+    return false;
 }
 
 auto Sessions::shutdownAll() -> void {

@@ -141,7 +141,7 @@ auto OrderBook::match(Order &incoming) -> MatchResult {
 auto OrderBook::add(Order &incoming) -> AddResult {
     
     incoming.setId(_id++);
-    return {_id, matchAndInsert(incoming)};
+    return {incoming.getId(), matchAndInsert(incoming)};
 }
 
 auto OrderBook::cancel(const ClientId owner, const Id id) -> CancelResult {
