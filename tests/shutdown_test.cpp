@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include "../src/engine/engine.hpp"
 #include "../src/network/tcp_listener.hpp"
 #include "../src/server/session.hpp"
 #include "../src/server/sessions.hpp"
@@ -138,13 +139,13 @@ TEST(ShutdownAll, FreesAStuckSend) {
 
 // The same steps as main: threads with handleClient, then shutdownAll, then all of them end
 TEST(ShutdownAll, EveryClientThreadEnds) {
-    OrderBook book;
+    BlockingQueue<Work> queue;
     Sessions sessions;
     std::vector<Pair> pairs(8);
     std::vector<std::future<void>> threads;
     for (std::size_t i = 0; i < pairs.size(); ++i)
         threads.push_back(std::async(std::launch::async, [&, i] {
-            handleClient(static_cast<ClientId>(i), std::move(pairs[i].ours), book, sessions);
+            handleClient(static_cast<ClientId>(i), std::move(pairs[i].ours), queue, sessions);
         }));
     for (std::size_t i = 0; i < 4; ++i) readOnce(pairs[i].theirs); // some already have their WELCOME, some may not
 

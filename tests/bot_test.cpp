@@ -13,6 +13,7 @@
 #include "../src/server/session.hpp"
 #include "../src/server/sessions.hpp"
 #include "../src/network/tcp_client.hpp"
+#include "../bot/trader.hpp"
 
 using namespace std::chrono_literals;
 
@@ -163,10 +164,18 @@ TEST(BotTest, KeepsTheMarketHealthy) {
     Sessions sessions;
     const auto port = freePort();
     TcpListener listener{port};
+    BlockingQueue<Work> queue;
+    std::jthread engine{run, std::ref(queue), std::ref(book), std::ref(sessions)};
     std::vector<std::jthread> threads;
+    struct Stop { // also when a test fails halfway
+        ~Stop() { sessions.shutdownAll(); threads.clear(); queue.close(); }
+        Sessions& sessions;
+        std::vector<std::jthread>& threads;
+        BlockingQueue<Work>& queue;
+    } stop{sessions, threads, queue};
     const auto connect = [&](ClientId id) {
         TcpClient client{"127.0.0.1", port};
-        threads.emplace_back(handleClient, id, *listener.accept(2s), std::ref(book), std::ref(sessions));
+        threads.emplace_back(handleClient, id, *listener.accept(2s), std::ref(queue), std::ref(sessions));
         return client;
     };
     {
@@ -185,8 +194,11 @@ TEST(BotTest, KeepsTheMarketHealthy) {
         // 300 ticks take well under a second. Several seconds mean that small messages wait for 40 ms each.
         EXPECT_LT(std::chrono::steady_clock::now() - start, 3s) << "is TCP_NODELAY set in TcpListener::accept?";
     }
-    EXPECT_GT(book.trades().size(), 50u);
     sessions.shutdownAll();
+    threads.clear();
+    queue.close();
+    engine.join();
+    EXPECT_GT(book.trades().size(), 50u);
 }
 
 // ---------- the trade tape has a limit ----------

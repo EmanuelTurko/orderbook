@@ -1,195 +1,191 @@
-// Multi-threaded stress test for OrderBook.
+// Stress test for the whole server: many clients at once, one engine thread that owns the book.
 // cmake -S . -B build-tsan -DOB_TSAN=ON -DCMAKE_BUILD_TYPE=Debug
 // cmake --build build-tsan -j
-// setarch -R ./build-tsan/ob_tests
-#include <gtest/gtest.h>
-#include "../src/book/order_book.hpp"
-
+// setarch -R ./build-tsan/OB_TESTS
+#include <barrier>
+#include <charconv>
 #include <map>
 #include <random>
 #include <set>
+#include <string>
+#include <sys/socket.h>
 #include <thread>
 #include <vector>
 
-using enum Side;
+#include <gtest/gtest.h>
+#include "../src/engine/engine.hpp"
+#include "../src/network/line_buffer.hpp"
+#include "../src/server/session.hpp"
 
 namespace {
-    constexpr int THREADS = 8;
-    constexpr int ORDERS_PER_THREAD = 1000;
+    constexpr int CLIENTS = 8;
+    constexpr int COMMANDS = 500;
 
-}
-
-// ---------------------------------------------------------------------------
-
-TEST(Stress, IdsAreUniqueUnderConcurrency) {
-    OrderBook book;
-    std::vector<std::vector<Id>> ids(THREADS);
-    {
-        std::vector<std::jthread> threads;
-        for (int t = 0; t < THREADS; ++t)
-            threads.emplace_back([&book, &ids, t] {
-                for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
-                    Order o{t, t % 2 ? BUY : SELL, 1, 1000 + t};   // never cross: no trades
-                    ids[t].push_back(book.add(o).id);
-                }
-            });
-    }   // jthreads join here
-
-    std::set<Id> all;
-    for (const auto& v : ids) all.insert(v.begin(), v.end());
-    EXPECT_EQ(all.size(), static_cast<std::size_t>(THREADS * ORDERS_PER_THREAD));
-}
-
-TEST(Stress, QuantityIsConserved) {
-    // For every client: qty placed == qty traded + qty still resting + qty cancelled.
-    // A lost update (race) or double-fill breaks this equation.
-    OrderBook book;
-
-    struct Log {
-        std::map<Id, std::pair<Side, Quantity>> placed;   // id -> side, original qty
-        std::map<Id, Quantity> cancelled;                      // id -> qty returned by cancel
-    };
-    std::vector<Log> logs(THREADS);
-    {
-        std::vector<std::jthread> threads;
-        for (int t = 0; t < THREADS; ++t)
-            threads.emplace_back([&book, &logs, t] {
-                auto& log = logs[t];
-                std::mt19937 rng(static_cast<unsigned>(t) * 7919u + 1);
-                std::uniform_int_distribution<int> side(0, 1), qty(1, 20), price(95, 105), action(0, 9);
-                std::vector<Id> mine;
-
-                for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
-                    const Side type = side(rng) ? BUY : SELL;
-                    const Quantity q = qty(rng);
-                    Order o{t, type, q, price(rng)};
-                    const Id id = book.add(o).id;
-                    log.placed[id] = {type, q};
-                    mine.push_back(id);
-
-                    if (action(rng) == 0) {
-                        const Id victim = mine[std::uniform_int_distribution<std::size_t>(0, mine.size() - 1)(rng)];
-                        if (auto r = book.cancel(t, victim); r.status == OrderBook::RemoveStatus::Removed) {
-                            ASSERT_TRUE(r.qty.has_value());
-                            log.cancelled[victim] = *r.qty;
-                        }
-                    }
-                    if (action(rng) == 1) (void)book.depth();
-                    if (action(rng) == 2) (void)book.trades();
-                    if (action(rng) == 3) (void)book.find(id);
-                    if (action(rng) == 4) (void)book.getHistoryOf(t);
-                }
-            });
+    // The number behind " key=" in a reply
+    auto number(const std::string& line, const std::string& key) -> int {
+        const auto pos = line.find(" " + key + "=");
+        EXPECT_NE(pos, std::string::npos) << key << " is missing in: " << line;
+        int value{-1};
+        if (pos != std::string::npos)
+            std::from_chars(line.data() + pos + key.size() + 2, line.data() + line.size(), value);
+        return value;
     }
 
-    const auto trades = book.trades();
-    ASSERT_FALSE(trades.empty()) << "prices overlap, so there must be trades";
+    // A client that knows its own orders only from the messages it gets.
+    // If a message is lost, doubled or out of order, its picture no longer fits the book.
+    class TestClient {
+    public:
+        explicit TestClient(FileDescriptor fd) : _fd(std::move(fd)) { read(); /* WELCOME */ }
 
-    for (int t = 0; t < THREADS; ++t) {
-        long long placedBuy = 0, placedSell = 0;
-        for (const auto& [id, p] : logs[t].placed)
-            (p.first == BUY ? placedBuy : placedSell) += p.second;
-
-        long long cancelledBuy = 0, cancelledSell = 0;
-        for (const auto& [id, q] : logs[t].cancelled)
-            (logs[t].placed.at(id).first == BUY ? cancelledBuy : cancelledSell) += q;
-
-        long long tradedBuy = 0, tradedSell = 0;
-        for (const auto& tr : trades) {
-            if (tr.buyer == t) tradedBuy += tr.qty;
-            if (tr.seller == t) tradedSell += tr.qty;
-        }
-
-        long long restingBuy = 0, restingSell = 0;
-        for (const auto& o : book.getOrdersOf(t))
-            (o.getSide() == BUY ? restingBuy : restingSell) += o.getQuantity();
-
-        EXPECT_EQ(placedBuy, tradedBuy + restingBuy + cancelledBuy) << "client " << t << " BUY";
-        EXPECT_EQ(placedSell, tradedSell + restingSell + cancelledSell) << "client " << t << " SELL";
-    }
-}
-
-TEST(Stress, NoSelfTradesAndBookNotCrossed) {
-    OrderBook book;
-    {
-        std::vector<std::jthread> threads;
-        for (int t = 0; t < THREADS; ++t)
-            threads.emplace_back([&book, t] {
-                std::mt19937 rng(static_cast<unsigned>(t) + 42u);
-                std::uniform_int_distribution<int> side(0, 1), qty(1, 20), price(95, 105);
-                for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
-                    Order o{t, side(rng) ? BUY : SELL, qty(rng), price(rng)};
-                    book.add(o);
+        auto ask(const std::string& line) -> std::string {
+            sendAll(_fd, line + "\n");
+            while (true) {
+                const auto reply = read();
+                if (reply.empty()) {
+                    ADD_FAILURE() << "the server hung up after: " << line;
+                    return {};
                 }
-            });
-    }
-
-    for (const auto& tr : book.trades())
-        EXPECT_NE(tr.buyer, tr.seller) << "self-trade at price " << tr.price;
-
-    // When everything has settled, a bid >= an ask may only remain if both belong to the
-    // same client (self-trade prevention). Check that for every crossing pair.
-    std::vector<Order> resting;
-    for (int t = 0; t < THREADS; ++t)
-        for (const auto& o : book.getOrdersOf(t)) resting.push_back(o);
-    for (const auto& bid : resting) {
-        if (bid.getSide() != BUY) continue;
-        for (const auto& ask : resting) {
-            if (ask.getSide() != SELL) continue;
-            if (bid.getPrice() >= ask.getPrice()) {
-                EXPECT_EQ(bid.getOwner(), ask.getOwner())
-                    << "crossed book: bid " << bid.getId() << "@" << bid.getPrice()
-                    << " vs ask " << ask.getId() << "@" << ask.getPrice();
+                if (!reply.starts_with("FILL ")) {
+                    learn(reply);
+                    return reply;
+                }
+                fill(reply);
             }
         }
-    }
-}
 
-// modify takes orders out and puts them back. If it forgets to remove the old one, the
-// price levels hold more orders than get() knows about.
-TEST(Stress, ModifyLeavesNoGhosts) {
-    {   // With a broken modify the loop below may never end, so check one simple case first.
-        OrderBook small;
-        Order o{1, BUY, 5, 100};
-        const Id id = small.add(o).id;
-        (void)small.modify(1, id, 5, 110);
-        ASSERT_TRUE(small.find(id).has_value()) << "fix the Modify tests first";
-        ASSERT_EQ(small.depth().bids.size(), 1u) << "fix the Modify tests first";
-    }
-    OrderBook book;
-    {
-        std::vector<std::jthread> threads;
-        for (int t = 0; t < THREADS; ++t)
-            threads.emplace_back([&book, t] {
-                std::mt19937 rng(static_cast<unsigned>(t) + 7u);
-                std::uniform_int_distribution<int> side(0, 1), qty(1, 20), price(95, 105);
-                std::vector<Id> mine;
-                for (int i = 0; i < ORDERS_PER_THREAD; ++i) {
-                    Order o{t, side(rng) ? BUY : SELL, qty(rng), price(rng)};
-                    mine.push_back(book.add(o).id);
-                    const Id target = mine[std::uniform_int_distribution<std::size_t>(0, mine.size() - 1)(rng)];
-                    if (i % 10 == 0) (void)book.cancel(t, target);
-                    else (void)book.modify(t, target, qty(rng), price(rng));
-                }
-            });
-    }
-
-    const auto d = book.depth();
-    long long levelOrders = 0, levelQty = 0;
-    for (const auto* levels : {&d.asks, &d.bids})
-        for (const auto& l : *levels) {
-            levelOrders += l.orders;
-            levelQty += l.qty;
+        // Asks `mine` and compares every order with its own picture
+        auto compareWithTheBook() -> void {
+            std::map<Id, int> book;
+            for (auto line = ask("mine"); !line.empty() && line != "END"; line = read())
+                book[number(line, "id")] = number(line, "qty");
+            EXPECT_EQ(book, resting);
         }
 
-    long long bookOrders = 0, bookQty = 0;
-    for (const auto& [id, order] : book.get()) {
-        EXPECT_EQ(id, order.getId());
-        bookOrders++;
+        std::map<Id, int> resting; // id -> open quantity
+        std::vector<Id> ids;       // every id it ever got
+        long long traded{};
+
+    private:
+        auto read() -> std::string {
+            while (true) {
+                if (auto line = _lines.nextLine()) return std::string(*line);
+                std::string buf(512, '\0');
+                const auto n = ::recv(_fd.get(), buf.data(), buf.size(), 0);
+                if (n <= 0) return {};
+                _lines.append({buf.data(), static_cast<std::size_t>(n)});
+            }
+        }
+
+        auto fill(const std::string& line) -> void {
+            const auto id = number(line, "id"), qty = number(line, "qty");
+            ASSERT_TRUE(resting.contains(id)) << "FILL for an order without an ACK: " << line;
+            traded += qty;
+            resting[id] -= qty;
+            EXPECT_EQ(resting[id], number(line, "remaining")) << line;
+            if (resting[id] == 0) resting.erase(id);
+        }
+
+        auto learn(const std::string& line) -> void {
+            if (line.starts_with("ACK ") || line.starts_with("MODIFIED ")) resting[number(line, "id")] = number(line, "qty");
+            if (line.starts_with("FILLED ")) {
+                traded += number(line, "qty");
+                resting.erase(number(line, "id"));
+            }
+            if (line.starts_with("PARTIAL ")) {
+                traded += number(line, "filled");
+                resting[number(line, "id")] = number(line, "resting");
+            }
+            if (line.starts_with("CANCELLED ")) {
+                EXPECT_EQ(resting[number(line, "id")], number(line, "qty")) << line;
+                resting.erase(number(line, "id"));
+            }
+        }
+
+        FileDescriptor _fd;
+        LineBuffer _lines{};
+    };
+}
+
+TEST(Stress, EveryClientKnowsTheTruth) {
+    OrderBook book;
+    Sessions sessions;
+    BlockingQueue<Work> queue;
+    std::jthread engine{run, std::ref(queue), std::ref(book), std::ref(sessions)};
+
+    std::vector<long long> traded(CLIENTS);
+    std::vector<std::vector<Id>> ids(CLIENTS);
+    {
+        std::barrier everyoneIsDone{CLIENTS};
+        std::vector<std::jthread> server, clients; // after the barrier, so they join before it is gone
+        for (int c = 0; c < CLIENTS; ++c) {
+            int fds[2];
+            ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
+            server.emplace_back(handleClient, c, FileDescriptor{fds[0]}, std::ref(queue), std::ref(sessions));
+            clients.emplace_back([&, c, fd = FileDescriptor{fds[1]}]() mutable {
+                TestClient me{std::move(fd)};
+                std::mt19937 rng(static_cast<unsigned>(c) * 7919u + 1);
+                const auto roll = [&](int from, int to) { return std::uniform_int_distribution{from, to}(rng); };
+
+                for (int i = 0; i < COMMANDS; ++i) {
+                    const auto action = me.ids.empty() ? 9 : roll(0, 9);
+                    const auto qty = std::to_string(roll(1, 20)), price = std::to_string(roll(95, 105));
+                    const auto old = me.ids.empty() ? "" : std::to_string(me.ids[roll(0, static_cast<int>(me.ids.size()) - 1)]);
+                    if (action == 0) me.ask("cancel " + old);
+                    else if (action == 1) me.ask("modify " + old + " " + qty + " " + price);
+                    else {
+                        const auto reply = me.ask((roll(0, 1) ? "buy " : "sell ") + qty + " " + price);
+                        me.ids.push_back(number(reply, "id"));
+                    }
+                }
+                everyoneIsDone.arrive_and_wait(); // no new trades after this
+                me.compareWithTheBook();
+                traded[c] = me.traded;
+                ids[c] = me.ids;
+            });
+        }
+    } // clients hang up, then all threads join here
+    queue.close();
+    engine.join();
+
+    // Only this thread is left, so from here on it may read the book
+    const auto tape = book.trades();
+    ASSERT_FALSE(tape.empty());
+    ASSERT_LT(tape.size(), 10'000u) << "the tape is full, so the sums below can't fit";
+    for (int c = 0; c < CLIENTS; ++c) {
+        long long sum = 0;
+        for (const auto& t : tape)
+            if (t.buyer == c || t.seller == c) sum += t.qty;
+        EXPECT_EQ(sum, traded[c]) << "client " << c;
+    }
+    for (const auto& t : tape) EXPECT_NE(t.buyer, t.seller) << "self-trade at price " << t.price;
+
+    std::set<Id> all;
+    std::size_t count = 0;
+    for (const auto& list : ids) {
+        all.insert(list.begin(), list.end());
+        count += list.size();
+    }
+    EXPECT_EQ(all.size(), count) << "two orders have the same id";
+
+    // The price levels and the index hold the same orders
+    long long levelOrders = 0, levelQty = 0, bookOrders = 0, bookQty = 0;
+    const auto [asks, bids] = book.depth();
+    for (const auto* side : {&asks, &bids})
+        for (const auto& level : *side) {
+            levelOrders += level.orders;
+            levelQty += level.qty;
+        }
+    const auto orders = book.get();
+    for (const auto& [id, order] : orders) {
+        ++bookOrders;
         bookQty += order.getQuantity();
     }
     EXPECT_EQ(levelOrders, bookOrders);
     EXPECT_EQ(levelQty, bookQty);
-    for (const auto& tr : book.trades())
-        EXPECT_NE(tr.buyer, tr.seller) << "self-trade at price " << tr.price;
+
+    // A bid >= an ask may only be left if both belong to the same client
+    for (const auto& [bidId, bid] : orders)
+        for (const auto& [askId, ask] : orders)
+            if (bid.getSide() == Side::BUY && ask.getSide() == Side::SELL && bid.getPrice() >= ask.getPrice())
+                EXPECT_EQ(bid.getOwner(), ask.getOwner()) << "bid " << bidId << " and ask " << askId << " should have traded";
 }
