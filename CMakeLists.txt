@@ -31,6 +31,6 @@ add_executable(OB_BENCH benchmark/benchmark.cpp)
 target_link_libraries(OB_BENCH PRIVATE OB_CORE)
 target_compile_options(OB_BENCH PRIVATE -Wall -Wextra -Wshadow)
 
-add_executable(OB_BOT bot/bot.cpp)
+add_executable(OB_BOT bot/bot.cpp src/tcp_client.cpp)
 target_link_libraries(OB_BOT PRIVATE OB_CORE)
 target_compile_options(OB_BOT PRIVATE -Wall -Wextra -Wshadow)

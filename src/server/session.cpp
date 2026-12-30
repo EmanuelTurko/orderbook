@@ -4,15 +4,16 @@
 #include <ranges>
 #include <sys/socket.h>
 
-constexpr std::size_t BUFFER_SIZE = 64;
-constexpr auto RECV = "recv";
-constexpr auto MODIFIED = "MODIFIED";
-constexpr auto BOOK = "BOOK\n";
-constexpr auto END = "END\n";
-constexpr auto SPREAD = "SPREAD";
-constexpr auto WELCOME = "WELCOME";
-constexpr auto CANCELLED = "CANCELLED";
-constexpr std::size_t BUFFER_SIZE = 64;
+namespace {
+    constexpr std::size_t BUFFER_SIZE = 64;
+    constexpr auto RECV = "recv";
+    constexpr auto MODIFIED = "MODIFIED";
+    constexpr auto BOOK = "BOOK\n";
+    constexpr auto END = "END\n";
+    constexpr auto SPREAD = "SPREAD";
+    constexpr auto WELCOME = "WELCOME";
+    constexpr auto CANCELLED = "CANCELLED";
+}
 
 auto sendAll(FileDescriptor &to,const std::string& msg) -> bool {
     size_t sent{};

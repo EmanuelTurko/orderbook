@@ -1,16 +1,26 @@
-
-
-
-#include <stdlib.h>
+#include <iostream>
 #include <thread>
 
 #include "tcp_client.hpp"
 
+using std::chrono_literals::operator ""ms;
 int main(int argc, char* argv[]) {
     if (argc != 3)
         return EXIT_FAILURE;
     auto host = argv[1];
     auto port = argv[2];
 
-        TcpClient client(host,port);
+    State state{.rng = std::mt19937{std::random_device{}()}};
+    while (true) {
+        try {
+            Trader buyer{TcpClient{host,port}, Trader::BUY};
+            Trader seller{TcpClient{host,port},Trader::SELL};
+            while (::tick(buyer,seller,state)) {
+                std::this_thread::sleep_for(500ms);
+            }
+        } catch (const std::exception& e) {
+            std::cerr << e.what() << "\n";
+        }
+        std::this_thread::sleep_for(2000ms);
+    }
 }
