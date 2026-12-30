@@ -101,6 +101,8 @@ auto OrderBook::executeTrade(Order &incoming, Order &resting) -> TradeResult {
     const auto quantity = std::min(incoming.getQuantity(), resting.getQuantity());
     const auto price = resting.getPrice();
     recordTrade<T>(incoming, resting, quantity, price);
+    if (_trades.size() > MAX_TRADES)
+        _trades.pop_front();
 
     incoming.reduceQuantity(quantity);
     if (resting.reduceQuantity(quantity) == 0)
@@ -231,7 +233,7 @@ auto OrderBook::depth() const -> Depth {
 
 auto OrderBook::trades() const -> std::vector<Trade> {
     std::scoped_lock lock(_mtx);
-    return _trades;
+    return {_trades.begin(),_trades.end()};
 }
 
 auto OrderBook::getHistoryOf(ClientId owner) const -> std::vector<History> {

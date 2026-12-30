@@ -34,6 +34,7 @@ auto TcpClient::readLine() -> std::optional<std::string> {
 Trader::Trader(TcpClient client, std::string side)
     : _client(std::move(client)),
       _side(std::move(side)) {
+    if (!_client.readLine()) throw std::runtime_error("no WELCOME line");
 }
 
 auto Trader::readReply() -> std::optional<std::string> {
