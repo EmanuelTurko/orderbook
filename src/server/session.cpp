@@ -4,6 +4,8 @@
 #include <ranges>
 #include <sys/socket.h>
 
+#include "engine/blocking_queue.hpp"
+
 namespace {
     constexpr std::size_t BUFFER_SIZE = 64;
     constexpr auto RECV = "recv";
@@ -142,7 +144,7 @@ auto execute(Command &command,ClientId owner,Sessions& sessions, OrderBook &book
     std::visit(CommandVisitor{ owner,sessions, book}, command);
 }
 
-auto handleClient(const ClientId owner,FileDescriptor fd, OrderBook &book,Sessions& sessions) -> void {
+auto handleClient(const ClientId owner,FileDescriptor fd,BlockingQueue<Work>& queue,Sessions& sessions) -> void {
     SessionGuard guard(sessions,owner,fd);
     
     sessions.send(owner, std::format("{} client={}\n",WELCOME, owner));
@@ -158,7 +160,7 @@ auto handleClient(const ClientId owner,FileDescriptor fd, OrderBook &book,Sessio
                 sessions.send(owner, errorCodeStr(ErrorCode::INVALID_COMMAND));
                 continue;
             }
-            execute(*command,owner,sessions, book);
+            queue.push({owner,std::move(*command)});
         }
     }
 }
