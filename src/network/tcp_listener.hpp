@@ -26,13 +26,13 @@ public:
 
         _sock = FileDescriptor(socket(info->ai_family, info->ai_socktype, info->ai_protocol));
         if (_sock.get() < 0)
-            throw std::runtime_error("socket: " + std::string(strerror(errno)));
+            throw std::runtime_error(SOCKET + std::string(strerror(errno)));
         if (setsockopt(_sock.get(),SOL_SOCKET,SO_REUSEADDR, &yes, sizeof yes) < 0)
-            throw std::runtime_error("setsockopt: " + std::string(strerror(errno)));
+            throw std::runtime_error(SETSOCKOPT + std::string(strerror(errno)));
         if (bind(_sock.get(), info->ai_addr, info->ai_addrlen) < 0)
-            throw std::runtime_error("bind: " + std::string(strerror(errno)));
+            throw std::runtime_error(BIND + std::string(strerror(errno)));
         if (listen(_sock.get(), 10) != 0)
-            throw std::runtime_error("listen: " + std::string(strerror(errno)));
+            throw std::runtime_error(LISTEN + std::string(strerror(errno)));
     }
 
     auto accept(std::chrono::milliseconds timeout) -> std::optional<FileDescriptor> {
@@ -40,7 +40,7 @@ public:
 
         FileDescriptor client{::accept(_sock.get(), nullptr, nullptr)};
         if (client.get() < 0) {
-            perror("accept");
+            perror(ACCEPT);
             return std::nullopt;
         }
         return client;
@@ -53,4 +53,10 @@ public:
 
 private:
     FileDescriptor _sock{-1};
+
+    static constexpr auto SOCKET = "socket: ";
+    static constexpr auto SETSOCKOPT = "setsockopt: ";
+    static constexpr auto BIND = "bind: ";
+    static constexpr auto LISTEN = "listen: ";
+    static constexpr auto ACCEPT = "accept";
 };
