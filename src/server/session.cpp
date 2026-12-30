@@ -152,14 +152,8 @@ auto handleClient(const ClientId owner,FileDescriptor fd,BlockingQueue<Work>& qu
         auto bytes = recv(fd, str);
         if (bytes <= 0) return;
         lb.append({str.data(), static_cast<size_t>(bytes)});
-        while (auto line = lb.nextLine()) {
-            auto command = parseCommand(owner, *line);
-            if (!command.has_value()) {
-                sessions.send(owner, errorCodeStr(ErrorCode::INVALID_COMMAND));
-                continue;
-            }
-            queue.push({owner,std::move(*command)});
-        }
+        while (auto line = lb.nextLine())
+            queue.push({owner,parseCommand(owner,*line)});
     }
 }
 

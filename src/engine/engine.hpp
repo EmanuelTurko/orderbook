@@ -4,5 +4,7 @@
 #include "server/protocol.hpp"
 #include "server/sessions.hpp"
 
-struct Work{ClientId client;Command command;};
+#include <optional>
+
+struct Work{ClientId client;std::optional<Command> command;};
 auto run(BlockingQueue<Work>& queue, OrderBook& book,Sessions& sessions) -> void;
