@@ -139,15 +139,13 @@ auto OrderBook::match(Order &incoming) -> MatchResult {
 }
 
 auto OrderBook::add(Order &incoming) -> AddResult {
-    std::scoped_lock lock(_mtx);
-    const auto id = _id.fetch_add(1);
-    incoming.setId(id);
-
-    return {id, matchAndInsert(incoming)};
+    
+    incoming.setId(_id++);
+    return {_id, matchAndInsert(incoming)};
 }
 
 auto OrderBook::cancel(const ClientId owner, const Id id) -> CancelResult {
-    std::scoped_lock lock(_mtx);
+    
     const auto it = _locator.find(id);
 
     if (it == _locator.end())
@@ -161,7 +159,7 @@ auto OrderBook::cancel(const ClientId owner, const Id id) -> CancelResult {
 }
 
 auto OrderBook::modify(ClientId owner, Id id, Quantity qty, Price price) -> ModifyResult {
-    std::scoped_lock lock(_mtx);
+    
     const auto it = _locator.find(id);
     if (it == _locator.end()) return {ModifyStatus::NotFound};
 
@@ -181,7 +179,7 @@ auto OrderBook::modify(ClientId owner, Id id, Quantity qty, Price price) -> Modi
 }
 
 auto OrderBook::find(const Id id) const -> std::optional<Order> {
-    std::scoped_lock lock(_mtx);
+    
 
     if (const auto it = _locator.find(id); it != _locator.end())
         return *it->second.iterator;
@@ -189,7 +187,7 @@ auto OrderBook::find(const Id id) const -> std::optional<Order> {
 }
 
 auto OrderBook::get() const -> std::unordered_map<Id, Order> {
-    std::scoped_lock lock(_mtx);
+    
     std::unordered_map<Id, Order> m{};
 
     for (const auto &[id,locator]: _locator)
@@ -198,7 +196,7 @@ auto OrderBook::get() const -> std::unordered_map<Id, Order> {
 }
 
 auto OrderBook::getOrdersOf(const ClientId owner) const -> std::vector<Order> {
-    std::scoped_lock lock(_mtx);
+    
     std::vector<Order> orders;
 
     for (auto &locator: _locator | std::views::values) {
@@ -209,7 +207,7 @@ auto OrderBook::getOrdersOf(const ClientId owner) const -> std::vector<Order> {
 }
 
 auto OrderBook::depth() const -> Depth {
-    std::scoped_lock lock(_mtx);
+    
     Depth d;
 
     for (const auto &[price,queue]: _bids) {
@@ -232,13 +230,13 @@ auto OrderBook::depth() const -> Depth {
 }
 
 auto OrderBook::trades() const -> std::vector<Trade> {
-    std::scoped_lock lock(_mtx);
+    
     return {_trades.begin(),_trades.end()};
 }
 
 auto OrderBook::getHistoryOf(ClientId owner) const -> std::vector<History> {
     std::vector<Trade> trades;
-    std::scoped_lock lock(_mtx);
+    
     for (const auto &trade: _trades | std::views::filter([&](const auto &t) {
         return t.seller == owner || t.buyer == owner;
     }))

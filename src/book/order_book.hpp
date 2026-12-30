@@ -3,10 +3,8 @@
 #include "order.hpp"
 #include "common.hpp"
 
-#include <atomic>
 #include <unordered_map>
 #include <vector>
-#include <mutex>
 #include <list>
 #include <map>
 #include <deque>
@@ -119,7 +117,6 @@ private:
     std::map<Price, Queue> _asks;
     std::unordered_map<Id, Locator> _locator;
     std::deque<Trade> _trades{};
-    std::atomic<int> _id{};
-    mutable std::mutex _mtx;
+    Id _id{};
     static constexpr std::size_t MAX_TRADES = 10'000;
 };
