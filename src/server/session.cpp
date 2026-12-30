@@ -4,8 +4,6 @@
 #include <ranges>
 #include <sys/socket.h>
 
-#include "engine/blocking_queue.hpp"
-
 namespace {
     constexpr std::size_t BUFFER_SIZE = 64;
     constexpr auto RECV = "recv";

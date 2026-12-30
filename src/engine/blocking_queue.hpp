@@ -4,11 +4,6 @@
 #include <mutex>
 #include <condition_variable>
 
-#include "book/common.hpp"
-#include "server/protocol.hpp"
-#include "server/session.hpp"
-#include "server/sessions.hpp"
-
 template<typename T>
 class BlockingQueue {
 public:
@@ -16,16 +11,12 @@ public:
         std::scoped_lock lock(_mtx);
 
         _items.push(item);
-        _mtx.unlock();
         _cv.notify_one();
     }
     auto pop()-> std::optional<T> {
         std::unique_lock lock(_mtx);
 
-        _cv.wait(lock, [&]() {
-            while (!(_closed || !_items.empty())) // can I stop waiting?
-                _cv.wait(lock); // can't? -> sleep
-        });
+        _cv.wait(lock, [&]() { return _closed || !_items.empty(); }); // can I stop waiting?
         if (_items.empty()) return std::nullopt;
 
         auto item = std::move(_items.front());
@@ -44,12 +35,3 @@ private:
     std::condition_variable _cv;
     bool _closed{};
 };
-struct Work{ClientId client;Command command;};
-auto run(BlockingQueue<Work>& queue, OrderBook& book,Sessions& sessions) -> void {
-    while (true) {
-        auto work = queue.pop();
-        if (!work) return;
-
-        execute(work->command,work->client,sessions,book);
-    }
-}

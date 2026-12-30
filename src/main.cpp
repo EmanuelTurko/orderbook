@@ -4,7 +4,7 @@
 #include <thread>
 #include <csignal>
 
-#include "engine/blocking_queue.hpp"
+#include "engine/engine.hpp"
 #include "server/session.hpp"
 #include "server/sessions.hpp"
 #include "network/tcp_listener.hpp"
@@ -21,14 +21,14 @@ void initSignals(const std::vector<int> &sigs) {
         sigaction(sig,&sa,nullptr);
 }
 int main(int argc, char *argv[]) {
-    initSignals({SIGINT,SIGTERM});
-    auto exitCode = EXIT_SUCCESS;
+
     OrderBook ob{};
     Sessions s{};
     BlockingQueue<Work> queue;
     std::jthread j{run,std::ref(queue),std::ref(ob),std::ref(s)};
     std::vector<std::jthread> threads{}; // std::jthreads join in its destructor
     std::string port = argc > 1 ? argv[1] : "1234";
+    initSignals({SIGINT,SIGTERM});
     auto shutdown = [&] {s.shutdownAll(); threads.clear(); queue.close();};
 
     try {
@@ -38,7 +38,7 @@ int main(int argc, char *argv[]) {
 
         while (!stopRequested) {
             if (auto client = listener.accept(200ms))
-                threads.emplace_back(handleClient,nextClient++,std::move(*client),std::ref(ob),std::ref(s));
+                threads.emplace_back(handleClient,nextClient++,std::move(*client),std::ref(queue),std::ref(s));
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
