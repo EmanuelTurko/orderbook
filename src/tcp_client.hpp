@@ -14,18 +14,6 @@
 #include "network/line_buffer.hpp"
 #include "server/session.hpp"
 
-constexpr std::size_t BUFFER_SIZE = 64;
-constexpr auto SOCKET = "socket: ";
-constexpr auto CONNECT = "connect: ";
-constexpr auto ID = "id=";
-constexpr auto FILL = "FILL";
-constexpr auto BUY = "buy";
-constexpr auto SELL = "sell";
-constexpr auto CANCEL = "cancel";
-constexpr auto ACK = "ACK";
-constexpr auto PARTIAL = "PARTIAL";
-constexpr auto IOC = "ioc";
-
 class TcpClient {
 public:
     TcpClient(const std::string &host, const std::string &port) {
@@ -61,6 +49,7 @@ public:
 private:
     FileDescriptor _sock{-1};
     LineBuffer _lines{};
+
 };
 
 struct State {
@@ -69,11 +58,33 @@ struct State {
     std::deque<Id> sells;
     std::mt19937 rng;
 };
+class Trader {
+public:
+    Trader(const std::string& host,const std::string& port,std::string side);
+    auto place(std::mt19937& rng,Price min,Price max) -> bool;
+    auto take(std::mt19937& rng,Price price) -> bool;
+private:
+    auto ask(const std::string& line) -> std::optional<std::string>;
+    TcpClient _client;
+    std::string _side;
+    std::deque<Id> _live;
 
+    static constexpr std::size_t BUFFER_SIZE = 64;
+    static constexpr auto SOCKET = "socket: ";
+    static constexpr auto CONNECT = "connect: ";
+    static constexpr auto ID = "id=";
+    static constexpr auto FILL = "FILL";
+    static constexpr auto BUY = "buy";
+    static constexpr auto SELL = "sell";
+    static constexpr auto CANCEL = "cancel";
+    static constexpr auto ACK = "ACK";
+    static constexpr auto PARTIAL = "PARTIAL";
+    static constexpr auto IOC = "ioc";
+};
 inline auto readReply(TcpClient &client) -> std::optional<std::string> {
     while (const auto line = client.readLine()) {
         if (!line) break;
-        if (line->starts_with(FILL))
+        if (line->starts_with(TcpClient::FILL))
             continue;
         return *line;
     }
