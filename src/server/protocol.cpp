@@ -18,9 +18,9 @@ namespace {
     constexpr auto buy = "buy";
     constexpr auto sell = "sell";
     struct QtyPrice{Quantity qty;Price price;};
-    auto parseInt(std::string_view sv) -> std::optional<int>{
+    auto parseInt(const std::string_view sv) -> std::optional<int>{
         int rv{};
-        auto end = sv.data()+sv.size();
+        const auto end = sv.data()+sv.size();
         auto [ptr,ec] = std::from_chars(sv.data(),end,rv);
         if (ec != std::errc{} || ptr != end || rv < 0) return std::nullopt;
         return std::optional{rv};
@@ -137,14 +137,14 @@ auto formatTrade(const Trade& trade) -> std::string {
          trade.price);
 }
 
-auto formatHistory(ClientId owner,const History &history) -> std::string {
-    auto isBuyer = history.buyer == owner;
+auto formatHistory(const ClientId owner,const History &h) -> std::string {
+    const auto isBuyer = h.buyer == owner;
     return std::format("{} id={} qty={} price={} time={}\n",
         isBuyer? BOUGHT : SOLD,
-        isBuyer? history.buyId : history.sellId,
-        history.qty,
-        history.price,
-        history.getLocalTime());
+        isBuyer? h.buyId : h.sellId,
+        h.qty,
+        h.price,
+        h.getLocalTime());
 }
 
 auto formatLevel(const Side side, const OrderBook::Level &level) -> std::string {

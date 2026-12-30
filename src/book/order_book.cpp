@@ -171,7 +171,7 @@ auto OrderBook::modify(ClientId owner, Id id, Quantity qty, Price price) -> Modi
     if (order->getOwner() != owner) return {ModifyStatus::NotOwner};
     if (order->getPrice() == price && qty <= order->getQuantity()) {
         order->setQuantity(qty);
-        return {ModifyStatus::Modified,{qty,{}}};
+        return {ModifyStatus::Modified,{qty,{},{}}};
     }
 
     eraseResting(id);

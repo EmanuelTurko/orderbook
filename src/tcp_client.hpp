@@ -30,8 +30,6 @@ private:
 
 struct State {
     Price middle = 1000;
-    std::deque<Id> buys;
-    std::deque<Id> sells;
     std::mt19937 rng;
 };
 class Trader {

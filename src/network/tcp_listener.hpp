@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <stdexcept>
 #include <poll.h>
+#include <netinet/tcp.h>
 
 #include "file_descriptor.hpp"
 #include "addr_info.hpp"
@@ -43,6 +44,8 @@ public:
             perror(ACCEPT);
             return std::nullopt;
         }
+        int yes{1};
+        setsockopt(client.get(),IPPROTO_TCP,TCP_NODELAY, &yes,sizeof yes);
         return client;
     }
 
