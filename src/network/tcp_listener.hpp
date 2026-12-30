@@ -45,7 +45,9 @@ public:
             return std::nullopt;
         }
         int yes{1};
+        timeval limit{.tv_sec = 0,.tv_usec = 200'000}; // give send a limit of 200ms (how long it can wait)
         setsockopt(client.get(),IPPROTO_TCP,TCP_NODELAY, &yes,sizeof yes);
+        setsockopt(client.get(),SOL_SOCKET,SO_SNDTIMEO,&limit,sizeof limit);
         return client;
     }
 
