@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 port=${1:-4000}
 
-command -v nc > /dev/null || { echo "This needs netcat: sudo apt install netcat-openbsd"; exit 1; }
+source scripts/need.sh
+need cmake g++ make nc
 
 echo "Building..."
 cmake -B build -DCMAKE_BUILD_TYPE=Release > /dev/null
