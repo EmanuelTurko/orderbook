@@ -119,6 +119,8 @@ class Display(App):
 
     async def update_screen(self) -> None:
         lines = await self.ask("view")
+        if not lines:
+            return
         levels = []
         for line in lines:
             level = parse_level(line)
