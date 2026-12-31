@@ -36,3 +36,12 @@ jobs:
         run: |
           sudo sysctl vm.mmap_rnd_bits=28
           ctest --test-dir build --output-on-failure
+
+  # The Python client's tests
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        working-directory: ui
+        run: python3 -m unittest -v
