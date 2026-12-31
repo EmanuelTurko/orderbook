@@ -5,7 +5,8 @@ from textual.app import App
 from textual.containers import Horizontal
 from textual.widgets import Input, Static
 from textual_plotext import PlotextPlot
-from client import BookClient, parse_level
+from client import BookClient, parse_level,parse_trade
+
 
 def book_text(levels, room:int) -> Text:
     asks = []
@@ -33,6 +34,42 @@ def book_text(levels, room:int) -> Text:
         line = f"{bid.price:>6} {bid.qty:>4} {'█' * mul}\n"
         text.append(line,"green")
     return text
+
+def tape_text(trades,room:int) -> Text:
+    before = 0
+    rows = []
+    for trade in trades:
+        up = trade.price >= before
+        before = trade.price
+        rows.append((trade,up))
+    rows = rows[-room:]
+
+    text : Text = Text()
+    for trade,up in reversed(rows):
+        is_green = "green" if up else "red"
+        is_up_arrow = "▲" if up else "▼"
+        text.append(f"{trade.time} {trade.qty} @ {trade.price} {is_up_arrow}\n",is_green)
+    return text
+
+def top_text(levels,trades) -> Text:
+    if trades:
+        last = trades[-1].price
+    else: last = "-"
+
+    best_ask = "-"
+    for level in reversed(levels):
+        if level.side == "ASK":
+            best_ask = level.price
+            break
+
+    best_bid = "-"
+    for level in levels:
+        if level.side == "BID":
+            best_bid = level.price
+            break
+    return Text(f"Last {last}    Best bid {best_bid}    Best ask {best_ask}    Trades {len(trades)}\n")
+
+
 
 class Display(App):
     CSS = """
@@ -89,6 +126,36 @@ class Display(App):
                 levels.append(level)
         room = (self.query_one("#book").content_size.height - 1) // 2
         self.query_one("#book", Static).update(book_text(levels,room))
+
+        lines = await self.ask("trades")
+        trades = []
+        for line in lines:
+            trade = parse_trade(line)
+            if trade:
+                trades.append(trade)
+
+        room = self.query_one("#tape").content_size.height
+        self.query_one("#tape",Static).update(tape_text(trades,room))
+        self.query_one("#top",Static).update(top_text(levels,trades))
+        self.draw_chart(trades)
+        if self.client.fills:
+            self.query_one("#reply",Static).update(self.client.fills[-1])
+            self.client.fills.clear()
+
+    def draw_chart(self,trades) -> None:
+        prices = [trade.price for trade in trades]
+        prices = prices[-150:]
+
+
+        chart = self.query_one("#chart",PlotextPlot)
+        chart.plt.clear_figure()
+        if prices:
+            chart.plt.ylim(min(prices)-1, max(prices)+1)
+            chart.plt.xticks([])
+            chart.plt.plot(prices, marker="braille")
+        chart.refresh()
+
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 2:
