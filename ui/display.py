@@ -60,7 +60,7 @@ class Display(App):
         try:
             await self.client.connect()
         except OSError:
-            self.exit(message="Cant connect. Is thie server running?")
+            self.exit(message="Cant connect. Is this server running?")
             return
         self.query_one("#command").focus()
         self.set_interval(.5,self.update_screen)
@@ -74,11 +74,11 @@ class Display(App):
 
     async def on_input_submitted(self,event) -> None:
         text = event.value.strip()
-        self.query_one("#command").clear()
+        self.query_one("#command",Input).clear()
         if not text:
             return
         lines = await self.ask(text)
-        self.query_one("#reply").update(" ".join(lines))
+        self.query_one("#reply", Static).update(" ".join(lines))
 
     async def update_screen(self) -> None:
         lines = await self.ask("view")
@@ -88,11 +88,11 @@ class Display(App):
             if level:
                 levels.append(level)
         room = (self.query_one("#book").content_size.height - 1) // 2
-        self.query_one("#book").update(book_text(levels,room))
+        self.query_one("#book", Static).update(book_text(levels,room))
 
 if __name__ == "__main__":
     if len(sys.argv) == 2:
-        port = int(sys.argv[1])
-    else: port = 4000
-    display = Display("127.0.0.1",port)
+        p = int(sys.argv[1])
+    else: p = 4000
+    display = Display("127.0.0.1",p)
     display.run()
