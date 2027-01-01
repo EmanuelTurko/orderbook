@@ -3,6 +3,7 @@
 #include <queue>
 #include <mutex>
 #include <condition_variable>
+#include <utility>
 
 template<typename T>
 class BlockingQueue {
@@ -10,7 +11,7 @@ public:
     auto push(T item) -> void {
         std::scoped_lock lock(_mtx);
 
-        _items.push(item);
+        _items.push(std::move(item));
         _cv.notify_one();
     }
     auto pop()-> std::optional<T> {
